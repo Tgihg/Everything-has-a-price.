@@ -1,0 +1,52 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAPK 质押</title><style>body{font-family:system-ui;background:#111;color:#eee;margin:0;padding:20px}button{background:#f5c542;border:0;border-radius:8px;padding:14px;width:100%;margin:6px 0;font-size:16px}input{width:100%;box-sizing:border-box;background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:12px;margin:6px 0}.card{background:#1d1d1d;border-radius:12px;padding:16px;margin:12px 0;word-break:break-all;line-height:1.9}.big{font-size:26px;color:#f5c542}#log{white-space:pre-wrap;font-size:13px;color:#9f9}</style></head><body>
+<h2>MAPK 质押挖矿</h2>
+<div class="card" id="pool">读取中…</div>
+<button id="connect">连接钱包</button>
+<div class="card" id="mine">连接钱包后显示你的质押</div>
+<input id="amount" type="number" placeholder="数量（MAPK）">
+<button id="stake">质押</button>
+<button id="withdraw">取回本金</button>
+<button id="claim">领取奖励</button>
+<button id="exit">全部退出（本金+奖励）</button>
+<div id="log"></div>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+const TOKEN='0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42',STAKING='0xBdb0883774c375413897A6E302CF6A259d1bEc3C';
+const SABI=['function aprBps() view returns(uint256)','function totalStaked() view returns(uint256)','function rewardPool() view returns(uint256)','function staked(address) view returns(uint256)','function earned(address) view returns(uint256)','function stake(uint256)','function withdraw(uint256)','function claim()','function exit()'];
+const TABI=['function balanceOf(address) view returns(uint256)','function approve(address,uint256) returns(bool)','function allowance(address,address) view returns(uint256)'];
+const read=new ethers.Contract(STAKING,SABI,new ethers.JsonRpcProvider('https://rpc.xlayer.tech'));
+let signer,addr;
+const fmt=v=>Number(ethers.formatUnits(v,18)).toLocaleString('zh-CN',{maximumFractionDigits:4});
+const log=m=>document.getElementById('log').textContent+=m+'\n';
+async function refresh(){
+ const[apr,total,pool]=await Promise.all([read.aprBps(),read.totalStaked(),read.rewardPool()]);
+ document.getElementById('pool').innerHTML='年化收益率：<span class="big">'+(Number(apr)/100)+'%</span><br>全网质押总量：'+fmt(total)+' MAPK<br>奖励池余额：'+fmt(pool)+' MAPK';
+ if(addr){
+  const token=new ethers.Contract(TOKEN,TABI,new ethers.JsonRpcProvider('https://rpc.xlayer.tech'));
+  const[my,earn,bal]=await Promise.all([read.staked(addr),read.earned(addr),token.balanceOf(addr)]);
+  document.getElementById('mine').innerHTML='你的地址：'+addr+'<br>钱包 MAPK：'+fmt(bal)+'<br>你已质押：<span class="big">'+fmt(my)+' MAPK</span><br>待领取奖励：<span class="big">'+fmt(earn)+' MAPK</span>';
+ }
+}
+refresh();setInterval(refresh,15000);
+document.getElementById('connect').onclick=async()=>{
+ const eth=window.okxwallet?.ethereum||window.okxwallet||window.ethereum;
+ if(!eth){alert('未检测到钱包，请在 OKX Web3 钱包浏览器打开本页');return}
+ try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:'0xc4'}]})}catch(e){
+  await eth.request({method:'wallet_addEthereumChain',params:[{chainId:'0xc4',chainName:'X Layer',nativeCurrency:{name:'OKB',symbol:'OKB',decimals:18},rpcUrls:['https://rpc.xlayer.tech'],blockExplorerUrls:['https://www.oklink.com/xlayer']}]})}
+ signer=await new ethers.BrowserProvider(eth).getSigner();addr=await signer.getAddress();
+ document.getElementById('connect').textContent='已连接：'+addr;refresh();
+};
+const amt=()=>ethers.parseUnits(document.getElementById('amount').value||'0',18);
+async function ensure(){if(!signer){alert('先连接钱包');throw 0}}
+document.getElementById('stake').onclick=async()=>{await ensure();
+ const token=new ethers.Contract(TOKEN,TABI,signer),s=new ethers.Contract(STAKING,SABI,signer);
+ if(await token.allowance(addr,STAKING)<amt()){log('先授权…');await (await token.approve(STAKING,amt())).wait()}
+ log('质押中…');await (await s.stake(amt())).wait();log('✅ 质押成功');refresh()};
+document.getElementById('withdraw').onclick=async()=>{await ensure();
+ const s=new ethers.Contract(STAKING,SABI,signer);await (await s.withdraw(amt())).wait();log('✅ 已取回本金');refresh()};
+document.getElementById('claim').onclick=async()=>{await ensure();
+ const s=new ethers.Contract(STAKING,SABI,signer);await (await s.claim()).wait();log('✅ 奖励已领取');refresh()};
+document.getElementById('exit').onclick=async()=>{await ensure();
+ const s=new ethers.Contract(STAKING,SABI,signer);await (await s.exit()).wait();log('✅ 已全部退出');refresh()};
+</script></body></html>
