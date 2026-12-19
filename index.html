@@ -32,9 +32,11 @@ MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增�
 <div class="card"><h3>🗞 项目近况</h3><ul class="news" style="margin:0;padding-left:18px">
 <li>2026-12-19 代币部署上线，源码验证通过</li>
 <li>2026-12-19 管理权限永久放弃，规则不可更改</li>
-<li>2026-12-19 质押合约上线，奖励池 100 万 MAPK 按 2 年均匀发放，年化随质押量浮动，本金随时可取</li>
+<li>2026-12-19 双池上线：一号池固定年化 10%，二号池每年发 50 万、2 年发完、年化自动浮动；两池各 100 万奖励，本金随时可取，可同时参与</li>
 <li>2027-01-18 第一档锁仓释放 250 万枚</li>
 </ul></div>
+<div style="display:flex;gap:8px;margin:0 0 12px"><button id="tab1" class="primary" style="flex:1">一号池 · 固定年化 10%</button><button id="tab2" style="flex:1">二号池 · 浮动年化</button></div>
+<div class="card" id="pooldesc">一号池：固定年化 10%，奖励池 100 万 MAPK，本金随时可取。</div>
 <div class="card"><h3>💰 质押数据</h3><div class="stats">
 <div><b id="apr">-</b><span>年化收益率</span></div>
 <div><b id="total">-</b><span>全网质押</span></div>
@@ -52,11 +54,12 @@ MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增�
 </div>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 <script>
-const TOKEN='0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42',STAKING='0xBdb0883774c375413897A6E302CF6A259d1bEc3C';
+const TOKEN='0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42';
+const POOLS={1:'0xBdb0883774c375413897A6E302CF6A259d1bEc3C',2:'0x6f6A3B4988594eB625cC441D84922D0F97bac609'};let curPool=1;const STAKING=()=>POOLS[curPool];
 const SABI=['function aprBps() view returns(uint256)','function totalStaked() view returns(uint256)','function rewardPool() view returns(uint256)','function staked(address) view returns(uint256)','function earned(address) view returns(uint256)','function stake(uint256)','function withdraw(uint256)','function claim()','function exit()'];
 const TABI=['function balanceOf(address) view returns(uint256)','function approve(address,uint256) returns(bool)','function allowance(address,address) view returns(uint256)'];
 const rpc=new ethers.JsonRpcProvider('https://rpc.xlayer.tech');
-const read=new ethers.Contract(STAKING,SABI,rpc);
+let read=new ethers.Contract(STAKING(),SABI,rpc);
 let signer,addr;
 const fmt=v=>Number(ethers.formatUnits(v,18)).toLocaleString('zh-CN',{maximumFractionDigits:2});
 const log=m=>document.getElementById('log').textContent+=m+'\n';
@@ -71,6 +74,14 @@ async function refresh(){
   document.getElementById('mine').innerHTML='钱包 MAPK：'+fmt(bal)+'<br>你已质押：<span class="big">'+fmt(my)+'</span> MAPK<br>待领取奖励：<span class="big">'+fmt(earn)+'</span> MAPK';
  }
 }
+
+function switchPool(n){curPool=n;read=new ethers.Contract(STAKING(),SABI,rpc);
+ document.getElementById('tab1').className=n==1?'primary':'';
+ document.getElementById('tab2').className=n==2?'primary':'';
+ document.getElementById('pooldesc').textContent=n==1?'一号池：固定年化 10%，奖励池 100 万 MAPK，本金随时可取。':'二号池：每年发 50 万 MAPK、2 年发完，年化 = 50万 ÷ 总质押量，自动浮动、每秒付息，本金随时可取。';
+ refresh()}
+document.getElementById('tab1').onclick=()=>switchPool(1);
+document.getElementById('tab2').onclick=()=>switchPool(2);
 refresh();setInterval(refresh,15000);
 document.getElementById('connect').onclick=async()=>{
  const eth=window.okxwallet?.ethereum||window.okxwallet||window.ethereum;
@@ -83,13 +94,13 @@ document.getElementById('connect').onclick=async()=>{
 const amt=()=>ethers.parseUnits(document.getElementById('amount').value||'0',18);
 async function ensure(){if(!signer){alert('先连接钱包');throw 0}}
 document.getElementById('stake').onclick=async()=>{await ensure();
- const token=new ethers.Contract(TOKEN,TABI,signer),s=new ethers.Contract(STAKING,SABI,signer);
- if(await token.allowance(addr,STAKING)<amt()){log('先授权…');await (await token.approve(STAKING,amt())).wait()}
+ const token=new ethers.Contract(TOKEN,TABI,signer),s=new ethers.Contract(STAKING(),SABI,signer);
+ if(await token.allowance(addr,STAKING())<amt()){log('先授权…');await (await token.approve(STAKING(),amt())).wait()}
  log('质押中…');await (await s.stake(amt())).wait();log('✅ 质押成功');refresh()};
 document.getElementById('withdraw').onclick=async()=>{await ensure();
- const s=new ethers.Contract(STAKING,SABI,signer);await (await s.withdraw(amt())).wait();log('✅ 已取回本金');refresh()};
+ const s=new ethers.Contract(STAKING(),SABI,signer);await (await s.withdraw(amt())).wait();log('✅ 已取回本金');refresh()};
 document.getElementById('claim').onclick=async()=>{await ensure();
- const s=new ethers.Contract(STAKING,SABI,signer);await (await s.claim()).wait();log('✅ 奖励已领取');refresh()};
+ const s=new ethers.Contract(STAKING(),SABI,signer);await (await s.claim()).wait();log('✅ 奖励已领取');refresh()};
 document.getElementById('exit').onclick=async()=>{await ensure();
- const s=new ethers.Contract(STAKING,SABI,signer);await (await s.exit()).wait();log('✅ 已全部退出');refresh()};
+ const s=new ethers.Contract(STAKING(),SABI,signer);await (await s.exit()).wait();log('✅ 已全部退出');refresh()};
 </script></body></html>
