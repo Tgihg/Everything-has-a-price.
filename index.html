@@ -118,8 +118,8 @@ MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增�
 <p>质押双池：一号池固定年化 10%，奖励池 100 万枚；二号池每年自动发放 50 万枚、连续 2 年，年化随总质押量浮动。两个池子本金随时可取，奖励按秒累计。</p>
 <p>域名 mapk.love 为项目官方页面，合约地址请以本页公布为准，谨防仿冒。</p></div>
 <div class="card"><span id="price"></span><h3>最新价格</h3><div class="stats"><div><b id="mapkPrice">--</b><span>MAPK (USD 池内估算)</span></div><div><b id="okbPrice">--</b><span>OKB (USD)</span></div></div><p style="font-size:12px;color:#6b7aa0">MAPK 按池内约 8,300 MAPK = 1 OKB 估算，流动性较浅，实际以池内成交为准。每 30 秒更新。</p></div><script>async function updPrice(){try{const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=okb&vs_currencies=usd');const j=await r.json();document.getElementById('okbPrice').textContent='$'+j.okb.usd.toFixed(2);document.getElementById('mapkPrice').textContent='$'+(j.okb.usd/8300).toFixed(5);}catch(e){}}updPrice();setInterval(updPrice,30000);</script><div class="card"><h3>🎁 交易空投</h3>
-<p style="line-height:1.8">有 MAPK 交易/购买记录的地址可参与：记录越多、金额越大，空投次数越多。每次抽奖获得 0~1 MAPK，其中 0~0.5 枚概率 80%，0.5~1 枚概率 20%。</p>
-<p style="line-height:1.8">次数计算：基础 1 次 + 交易记录每满 5 笔 +1 次 + 累计交易额每满 10,000 MAPK +1 次，上限 20 次。</p>
+<p style="line-height:1.8">奖励池共 100,000 MAPK，2 年发完，每日上限 137 枚。有 MAPK 交易/购买记录的地址可参与：记录越多、金额越大，空投次数越多。每次抽奖获得 0~1 MAPK，其中 0~0.5 枚概率 80%，0.5~1 枚概率 20%。</p>
+<p style="line-height:1.8">次数计算：累计交易额每满 350 美元 +1 次（约 0.1% 交易返还），交易次数作为活跃度参考。按此规则，累计交易量达到 1 亿美元、交易次数超过 100 万次时，10 万枚奖励池正好在 2 年内发完。</p>
 <input id="airAddr" placeholder="输入钱包地址 0x..." style="width:100%">
 <button id="airCheck" class="primary" style="width:100%;margin-top:10px">查询我的空投次数</button>
 <div id="airResult" style="margin-top:10px;line-height:1.8"></div></div>
