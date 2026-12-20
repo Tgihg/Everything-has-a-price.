@@ -267,7 +267,7 @@ function showWalletPicker(){
  const list=document.getElementById('walletList');list.innerHTML='';
  const url=encodeURIComponent(location.href);
  discovered.forEach(d=>list.appendChild(walletBtn('🔌 '+d.info.name,()=>{window.__eth=d.provider;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();})));
- if(window.ethereum&&!discovered.length)list.appendChild(walletBtn('🔌 浏览器钱包（MetaMask / OKX / Rabby 等）',()=>{window.__eth=window.ethereum;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();}));
+ if(window.okxwallet||window.ethereum)list.appendChild(walletBtn(window.okxwallet||window.ethereum?.isOkxWallet?'⭕ OKX Wallet 直接连接':'🔌 浏览器钱包直接连接',()=>{window.__eth=window.okxwallet?.ethereum||window.okxwallet||window.ethereum;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();}));
  list.appendChild(walletBtn('📷 WalletConnect 扫码连接',connectWC));
  list.appendChild(walletBtn('🔐 WalletConnect 跳转授权（手机钱包确认）',connectWC));
  document.getElementById('walletPicker').style.display='flex';
@@ -282,7 +282,7 @@ document.getElementById('connect').addEventListener('click',e=>{
 async function connectWC(){
  try{
   if(!window.EthereumProvider){await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js';s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
-  const provider=await EthereumProvider.init({projectId:'882a0fc44d0f0da0133ee56bf5e19d69',chains:[196],rpcMap:{196:'https://rpc.xlayer.tech'},showQrModal:true,metadata:{name:'MAPK',description:'MAPK staking',url:'http://mapk.love',icons:[]}});
+  const provider=await EthereumProvider.init({projectId:'882a0fc44d0f0da0133ee56bf5e19d69',chains:[196],optionalChains:[1,196],rpcMap:{196:'https://rpc.xlayer.tech',1:'https://eth.llamarpc.com'},showQrModal:true,metadata:{name:'MAPK',description:'MAPK staking',url:'http://mapk.love',icons:[]}});
   await provider.enable();
   window.__eth=provider;
   document.getElementById('walletPicker').style.display='none';
