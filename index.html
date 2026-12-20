@@ -41,6 +41,23 @@ input{border-radius:16px;border:1px solid rgba(255,255,255,.7);background:rgba(2
 .addr{font-size:12px;word-break:break-all;background:rgba(240,245,255,.7);border-radius:12px;padding:10px;margin-top:10px;line-height:1.8}
 .footer{text-align:center;color:#5b6b8f;text-shadow:0 1px 6px rgba(255,255,255,.9);padding:18px 0 28px;font-size:13px}
 .news li{margin:6px 0;line-height:1.7}
+
+/* responsive */
+.wrap,.container,main{max-width:640px;margin:0 auto;padding:0 16px}
+img{max-width:100%}
+@media(min-width:900px){
+ .wrap,.container,main{max-width:1080px;padding:0 32px}
+ body{font-size:17px}
+ .card{padding:26px 30px}
+ .stats b{font-size:26px}
+ button{padding:16px}
+ .hero{min-height:52vh}
+}
+@media(max-width:480px){
+ .wrap,.container,main{padding:0 12px}
+ .card{padding:16px;border-radius:18px}
+ .stats b{font-size:17px}
+}
 </style></head><body>
 <div class="hero"><div class="hero-text"><h1>MAPK</h1><p>X Layer · 质押挖矿 · 浮动年化</p></div></div>
 <div class="wrap">
