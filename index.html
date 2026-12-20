@@ -72,7 +72,7 @@ body::before{background-image:var(--bgm)!important}
 .gallery img{width:100%;border-radius:16px;box-shadow:0 8px 22px rgba(70,100,170,.22)}
 @media(min-width:900px){.gallery{grid-template-columns:repeat(4,1fr)}}
 html{scroll-behavior:smooth}
-</style></head><body><div class="nav"><a href="#intro">项目介绍</a><a href="#pool1">一号池</a><a href="#pool2">二号池</a><a href="#gallery">图集</a><a href="#news">项目近况</a></div>
+</style></head><body><div class="nav"><a href="#intro">项目介绍</a><a href="#pool1">一号池</a><a href="#pool2">二号池</a><a href="#gallery">图集</a><a href="#news">项目近况</a></div><div class="nav" style="top:56px"><a href="#" onclick="setLang('zh');return false">中文</a><a href="#" onclick="setLang('en');return false">English</a><a href="#" onclick="setLang('ru');return false">Русский</a></div>
 <div class="hero"><div class="hero-text"><h1>MAPK</h1><p>X Layer · 质押挖矿 · 浮动年化</p></div></div>
 <div class="wrap">
 <div class="card"><h3>📖 项目介绍</h3>
@@ -169,4 +169,12 @@ for(const n of[1,2]){
  document.getElementById('exit'+n).onclick=async()=>{await ensure();
   const s=new ethers.Contract(POOLS[n],SABI,signer);await (await s.exit()).wait();log(n,'✅ 已全部退出');refresh()};
 }
-</script><script src="img2.js"></script><script src="img3.js"></script><script src="img6.js"></script><script src="img7.js"></script><script>document.documentElement.style.setProperty('--bgm','url("'+window.IMG2+'")');document.documentElement.style.setProperty('--bgd','url("'+window.IMG3+'")');document.querySelectorAll('[data-img]').forEach(e=>e.src=window['IMG'+e.dataset.img]);</script></body></html>
+</script><script src="img2.js"></script><script src="img3.js"></script><script src="img6.js"></script><script src="img7.js"></script><script>document.documentElement.style.setProperty('--bgm','url("'+window.IMG2+'")');document.documentElement.style.setProperty('--bgd','url("'+window.IMG3+'")');document.querySelectorAll('[data-img]').forEach(e=>e.src=window['IMG'+e.dataset.img]);</script>
+<script>
+const I18N={
+en:{"项目介绍":"About","一号池":"Pool 1","二号池":"Pool 2","图集":"Gallery","项目近况":"News","连接钱包":"Connect Wallet","质押":"Stake","取出本金":"Withdraw","领取奖励":"Claim","全部取出":"Exit","年化":"APR","全网质押":"Total Staked","奖励池":"Reward Pool","我的质押":"My Stake","可领奖励":"Claimable","关于 MAPK":"About MAPK","输入数量":"Enter amount"},
+ru:{"项目介绍":"О проекте","一号池":"Пул 1","二号池":"Пул 2","图集":"Галерея","项目近况":"Новости","连接钱包":"Подключить кошелёк","质押":"Стейкинг","取出本金":"Вывести","领取奖励":"Получить награду","全部取出":"Выйти","年化":"Годовых","全网质押":"Всего в стейкинге","奖励池":"Пул наград","我的质押":"Мой стейкинг","可领奖励":"Доступно","关于 MAPK":"О MAPK","输入数量":"Введите сумму"}};
+const ORIG=new Map();
+function setLang(l){document.querySelectorAll('body *:not(script):not(style)').forEach(e=>{e.childNodes.forEach(n=>{if(n.nodeType==3){if(!ORIG.has(n))ORIG.set(n,n.nodeValue);let t=ORIG.get(n);if(l!='zh'){for(const k in I18N[l])t=t.split(k).join(I18N[l][k]);}n.nodeValue=t;}})});document.querySelectorAll('input').forEach(e=>{if(!e.dataset.ph)e.dataset.ph=e.placeholder;let t=e.dataset.ph;if(l!='zh')for(const k in I18N[l])t=t.split(k).join(I18N[l][k]);e.placeholder=t;});localStorage.setItem('lang',l);}
+setLang(localStorage.getItem('lang')||'zh');
+</script></body></html>
