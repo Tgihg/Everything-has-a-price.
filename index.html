@@ -58,6 +58,10 @@ img{max-width:100%}
  .card{padding:16px;border-radius:18px}
  .stats b{font-size:17px}
 }
+
+/* no blank area */
+html,body{min-height:100%;background:#dfe9f7}
+body::before{height:max(var(--bgh,100lvh),100lvh)!important;min-height:100lvh;background-size:cover!important;background-position:center top!important}
 </style></head><body>
 <div class="hero"><div class="hero-text"><h1>MAPK</h1><p>X Layer · 质押挖矿 · 浮动年化</p></div></div>
 <div class="wrap">
