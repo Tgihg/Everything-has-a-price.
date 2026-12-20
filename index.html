@@ -268,8 +268,7 @@ function showWalletPicker(){
  const url=encodeURIComponent(location.href);
  discovered.forEach(d=>list.appendChild(walletBtn('🔌 '+d.info.name,()=>{window.__eth=d.provider;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();})));
  if(window.okxwallet||window.ethereum)list.appendChild(walletBtn(window.okxwallet||window.ethereum?.isOkxWallet?'⭕ OKX Wallet 直接连接':'🔌 浏览器钱包直接连接',()=>{window.__eth=window.okxwallet?.ethereum||window.okxwallet||window.ethereum;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();}));
- list.appendChild(walletBtn('📷 WalletConnect 扫码连接',connectWC));
- list.appendChild(walletBtn('🔐 WalletConnect 跳转授权（手机钱包确认）',connectWC));
+  list.appendChild(walletBtn('📷 WalletConnect 扫码登录',connectWC));
  document.getElementById('walletPicker').style.display='flex';
 }
 // 若未检测到任何注入钱包，点连接先弹选择器
