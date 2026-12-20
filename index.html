@@ -64,8 +64,8 @@ html,body{min-height:100%;background:#dfe9f7}
 body::before{height:max(var(--bgh,100lvh),100lvh)!important;min-height:100lvh;background-size:cover!important;background-position:center top!important}
 
 /* redesign v3 */
-body::before{background-image:url("img2.jpg")!important}
-@media(min-width:900px){body::before{background-image:url("img3.jpg")!important}}
+body::before{background-image:var(--bgm)!important}
+@media(min-width:900px){body::before{background-image:var(--bgd)!important}}
 .nav{position:sticky;top:10px;z-index:50;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px}
 .nav a{background:rgba(255,255,255,.82);backdrop-filter:blur(10px);padding:9px 16px;border-radius:999px;color:#2e4370;text-decoration:none;font-size:14px;box-shadow:0 4px 14px rgba(80,110,180,.18)}
 .gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -112,7 +112,7 @@ MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增�
 <div id="log2"></div>
 
 <div class="card"><span id="gallery"></span><h3>图集</h3><div class="gallery">
-<img src="img3.jpg"><img src="img2.jpg"><img src="img6.jpg"><img src="img7.jpg">
+<img data-img="3"><img data-img="2"><img data-img="6"><img data-img="7">
 </div></div>
 <div class="card"><h3>关于 MAPK</h3>
 <p>MAPK 是发行在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增发。合约源码已在 OKLink 与 Sourcify 双重验证，管理权限已永久放弃，无人可以冻结地址或更改受益人。</p>
@@ -169,4 +169,4 @@ for(const n of[1,2]){
  document.getElementById('exit'+n).onclick=async()=>{await ensure();
   const s=new ethers.Contract(POOLS[n],SABI,signer);await (await s.exit()).wait();log(n,'✅ 已全部退出');refresh()};
 }
-</script></body></html>
+</script><script src="img2.js"></script><script src="img3.js"></script><script src="img6.js"></script><script src="img7.js"></script><script>document.documentElement.style.setProperty('--bgm','url("'+window.IMG2+'")');document.documentElement.style.setProperty('--bgd','url("'+window.IMG3+'")');document.querySelectorAll('[data-img]').forEach(e=>e.src=window['IMG'+e.dataset.img]);</script></body></html>
