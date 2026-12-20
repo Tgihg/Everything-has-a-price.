@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MK 管理页</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;line-height:1.5}input{width:100%;padding:10px;margin:4px 0 10px;box-sizing:border-box}button{padding:10px 14px;margin:4px 4px 12px 0}section{border:1px solid #ccc;border-radius:10px;padding:12px;margin:12px 0}#log{white-space:pre-wrap;word-break:break-all}</style>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script></head>
+<body><h2>MK 管理页</h2>
+<p>合约：0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b<br>在钱包内置浏览器打开，连接 owner 钱包后操作。</p>
+<button id="connect">连接钱包</button><div id="state">未连接</div>
+<section><h3>白名单 / 黑名单</h3>
+<input id="addr" placeholder="地址 0x...">
+<button onclick="setList('whitelist',true)">加入白名单</button>
+<button onclick="setList('whitelist',false)">移出白名单</button>
+<button onclick="setList('blacklist',true)">加入黑名单</button>
+<button onclick="setList('blacklist',false)">移出黑名单</button>
+<button onclick="queryList()">查询该地址状态</button></section>
+<section><h3>白名单交易开关</h3>
+<p>开启后：转账双方至少一方在白名单才能转（把池子/路由加白名单即可正常交易）。</p>
+<button onclick="wlOnly(true)">开启</button><button onclick="wlOnly(false)">关闭</button></section>
+<section><h3>手续费</h3>
+<input id="fee" type="number" placeholder="手续费 %（最高 10，如 3）">
+<input id="burnShare" type="number" placeholder="手续费中销毁占比 %（如 50）">
+<button onclick="setFee()">设置手续费</button>
+<input id="feeWallet" placeholder="手续费钱包地址 0x...">
+<button onclick="setFeeWallet()">设置手续费钱包</button></section>
+<section><h3>增发（锁 30 天，之后 180 天线性释放）</h3>
+<input id="mintAmt" type="number" placeholder="增发数量 MK">
+<button onclick="mint()">增发并锁仓</button>
+<input id="lockId" type="number" placeholder="锁仓批次编号（从 0 开始）">
+<button onclick="queryLock()">查询可释放量</button>
+<button onclick="release()">领取已释放部分</button></section>
+<div id="log"></div>
+<script>
+const ADDR="0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b";
+const ABI=["function owner() view returns(address)","function feeBps() view returns(uint256)","function burnShareBps() view returns(uint256)","function feeWallet() view returns(address)","function whitelistOnlyTrading() view returns(bool)","function totalSupply() view returns(uint256)","function whitelist(address) view returns(bool)","function blacklist(address) view returns(bool)","function setWhitelist(address,bool)","function setBlacklist(address,bool)","function setWhitelistOnlyTrading(bool)","function setFee(uint256,uint256)","function setFeeWallet(address)","function mint(uint256) returns(uint256)","function mintLockCount() view returns(uint256)","function mintReleasable(uint256) view returns(uint256)","function releaseMint(uint256)"];
+let contract;
+const log=m=>document.getElementById('log').textContent+=m+"\n";
+async function refresh(){if(!contract)return;
+ document.getElementById('state').textContent=
+ "owner: "+await contract.owner()+"\n手续费: "+Number(await contract.feeBps())/100+"%，销毁占比 "+Number(await contract.burnShareBps())/100+"%\n手续费钱包: "+await contract.feeWallet()+"\n白名单交易: "+(await contract.whitelistOnlyTrading()?"开":"关")+"\n总量: "+ethers.formatEther(await contract.totalSupply())+" MK\n增发锁仓批次: "+await contract.mintLockCount();}
+document.getElementById('connect').onclick=async()=>{try{
+ const eth=window.okxwallet?.ethereum||window.okxwallet||window.ethereum;
+ if(!eth){log("未检测到钱包，请在钱包内置浏览器打开");return;}
+ const provider=new ethers.BrowserProvider(eth);
+ try{await provider.send("wallet_switchEthereumChain",[{chainId:"0xc4"}]);}catch(e){}
+ const signer=await provider.getSigner();
+ contract=new ethers.Contract(ADDR,ABI,signer);
+ log("已连接: "+await signer.getAddress());await refresh();
+}catch(e){log("连接失败: "+(e.shortMessage||e.message));}};
+async function send(label,fn){try{const tx=await fn();log(label+" 已提交 "+tx.hash);await tx.wait();log(label+" 成功");await refresh();}catch(e){log(label+" 失败: "+(e.shortMessage||e.message));}}
+const val=id=>document.getElementById(id).value.trim();
+function setList(kind,on){const a=val('addr');if(!ethers.isAddress(a)){log("地址格式不对");return;}
+ send((on?"加入":"移出")+(kind==="whitelist"?"白名单":"黑名单"),()=>kind==="whitelist"?contract.setWhitelist(a,on):contract.setBlacklist(a,on));}
+async function queryList(){const a=val('addr');if(!ethers.isAddress(a)){log("地址格式不对");return;}
+ log(a+" 白名单:"+await contract.whitelist(a)+" 黑名单:"+await contract.blacklist(a));}
+function wlOnly(on){send("白名单交易开关"+(on?"开":"关"),()=>contract.setWhitelistOnlyTrading(on));}
+function setFee(){const f=Math.round(parseFloat(val('fee'))*100),b=Math.round(parseFloat(val('burnShare'))*100);
+ if(!(f>=0&&f<=1000&&b>=0&&b<=10000)){log("手续费 0–10%，销毁占比 0–100%");return;}
+ send("设置手续费",()=>contract.setFee(f,b));}
+function setFeeWallet(){const a=val('feeWallet');if(!ethers.isAddress(a)){log("地址格式不对");return;}
+ send("设置手续费钱包",()=>contract.setFeeWallet(a));}
+function mint(){const n=val('mintAmt');if(!(parseFloat(n)>0)){log("数量不对");return;}
+ send("增发锁仓",()=>contract.mint(ethers.parseEther(n)));}
+async function queryLock(){const id=val('lockId');log("批次 "+id+" 可释放: "+ethers.formatEther(await contract.mintReleasable(id))+" MK");}
+function release(){send("领取释放",()=>contract.releaseMint(val('lockId')));}
+</script></body></html>
