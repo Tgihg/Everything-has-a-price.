@@ -282,7 +282,7 @@ document.getElementById('connect').addEventListener('click',e=>{
 async function connectWC(){
  try{
   if(!window.EthereumProvider){await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js';s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
-  const provider=await EthereumProvider.init({projectId:'882a0fc44d0f0da0133ee56bf5e19d69',chains:[196],optionalChains:[1,196],rpcMap:{196:'https://rpc.xlayer.tech',1:'https://eth.llamarpc.com'},showQrModal:true,metadata:{name:'MAPK',description:'MAPK staking',url:'http://mapk.love',icons:[]}});
+  const provider=await EthereumProvider.init({projectId:'882a0fc44d0f0da0133ee56bf5e19d69',chains:[1],optionalChains:[1,10,56,137,196,42161,8453,43114,59144,324,534352,5000,25,100,1284,42220,7777777,81457,34443,1101,1088,1313161554,1666600000,1285,2222,7700,1329,480,1868,2741,130,146,80094,999,57073,33139,50,97,80002,421614,84532,11155111],rpcMap:{196:'https://rpc.xlayer.tech',1:'https://eth.llamarpc.com',56:'https://bsc-dataseed.binance.org',137:'https://polygon-rpc.com',42161:'https://arb1.arbitrum.io/rpc',8453:'https://mainnet.base.org',10:'https://mainnet.optimism.io'},showQrModal:true,metadata:{name:'MAPK',description:'MAPK staking',url:'https://tgihg.github.io',icons:[]}});
   await provider.enable();
   window.__eth=provider;
   document.getElementById('walletPicker').style.display='none';
