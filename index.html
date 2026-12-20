@@ -142,7 +142,7 @@ document.getElementById('airCheck').onclick=async()=>{
  }catch(e){out.textContent='查询失败，请稍后再试';}
 };
 </script><div class="footer">MAPK · mapk.love · 本金随时可取，奖励按秒累计</div></div>
-<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script><script>if(!window.ethers)document.write('<script src="https://unpkg.com/ethers@6.13.4/dist/ethers.umd.min.js"><\/script>');</script>
 <script>
 const TOKEN='0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42';
 const POOLS={1:'0xBdb0883774c375413897A6E302CF6A259d1bEc3C',2:'0x6f6A3B4988594eB625cC441D84922D0F97bac609'};
@@ -276,7 +276,7 @@ function showWalletPicker(){
 }
 // 若未检测到任何注入钱包，点连接先弹选择器
 document.getElementById('connect').addEventListener('click',e=>{
- if(!window.__eth&&!window.okxwallet&&!window.ethereum&&!discovered.length){e.stopImmediatePropagation();showWalletPicker();}
+ if(!window.__eth){e.stopImmediatePropagation();showWalletPicker();}
 },true);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js"></script>
