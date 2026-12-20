@@ -246,7 +246,7 @@ setLang(localStorage.getItem('lang')||'zh');
 <div id="walletPicker" style="display:none;position:fixed;inset:0;background:rgba(30,45,80,.45);z-index:200;align-items:center;justify-content:center">
 <div style="background:rgba(255,255,255,.96);border-radius:22px;padding:22px;width:min(92vw,380px);max-height:86vh;overflow:auto">
 <h3 style="margin:0 0 6px;color:#2e4370">连接钱包</h3>
-<p style="font-size:13px;color:#6b7aa0;margin:0 0 12px">电脑端用浏览器插件钱包，手机端点钱包名称在钱包内打开，或在任意钱包内置浏览器打开本页。</p>
+<p style="font-size:13px;color:#6b7aa0;margin:0 0 12px">选择连接方式：插件钱包直接授权，WalletConnect 跳转到手机钱包确认授权，不需要打开钱包浏览器。</p>
 <div id="walletList"></div>
 <button onclick="document.getElementById('walletPicker').style.display='none'" style="width:100%;margin-top:10px;padding:13px;border:none;border-radius:14px;background:#e8eef9;color:#2e4370">取消</button>
 </div></div>
@@ -261,17 +261,7 @@ function showWalletPicker(){
  discovered.forEach(d=>list.appendChild(walletBtn('🔌 '+d.info.name,()=>{window.__eth=d.provider;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();})));
  if(window.ethereum&&!discovered.length)list.appendChild(walletBtn('🔌 浏览器钱包（MetaMask / OKX / Rabby 等）',()=>{window.__eth=window.ethereum;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();}));
  list.appendChild(walletBtn('📷 WalletConnect 扫码连接',connectWC));
- const links=[
-  ['🦊 MetaMask（手机）','https://metamask.app.link/dapp/'+location.host+location.pathname],
-  ['⭕ OKX Wallet（手机）','okx://wallet/dapp/details?dappUrl='+url],
-  ['🛡 Trust Wallet（手机）','https://link.trustwallet.com/open_url?coin_id=60&url='+url],
-  ['🔵 Coinbase Wallet（手机）','https://go.cb-w.com/dapp?cb_url='+url],
-  ['🟡 Binance Wallet（手机）','bnc://app.binance.com/cedefi/dapp?url='+url],
-  ['🟣 TokenPocket（手机）','tpdapp://open?params='+encodeURIComponent(JSON.stringify({url:location.href}))],
-  ['🔷 imToken（手机）','imtokenv2://navigate/DappView?url='+url],
-  ['👻 Phantom（手机）','https://phantom.app/ul/browse/'+url],
- ];
- links.forEach(([label,href])=>list.appendChild(walletBtn(label,()=>{location.href=href;})));
+ list.appendChild(walletBtn('🔐 WalletConnect 跳转授权（手机钱包确认）',connectWC));
  document.getElementById('walletPicker').style.display='flex';
 }
 // 若未检测到任何注入钱包，点连接先弹选择器
