@@ -131,9 +131,16 @@ document.getElementById('airCheck').onclick=async()=>{
  out.textContent='查询链上记录中...';
  try{
   const topic='0x'+'0'.repeat(24)+a.slice(2);
-  const mk=(pos)=>({jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[{address:'0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42',fromBlock:'0x4b3b1ac',toBlock:'latest',topics:['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',pos==1?topic:null,pos==2?topic:null]}]});
+  const rpc=async(body)=>{const r=await fetch('https://rpc.xlayer.tech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json();};
+  const latest=parseInt((await rpc({jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]})).result,16);
   let logs=[];
-  for(const pos of [1,2]){const r=await fetch('https://rpc.xlayer.tech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(mk(pos))});const j=await r.json();logs=logs.concat(j.result||[]);}
+  for(let from=78891964;from<=latest;from+=20000){
+   const to=Math.min(from+19999,latest);
+   for(const pos of [1,2]){
+    const j=await rpc({jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[{address:'0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42',fromBlock:'0x'+from.toString(16),toBlock:'0x'+to.toString(16),topics:['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',pos==1?topic:null,pos==2?topic:null]}]});
+    logs=logs.concat(j.result||[]);
+   }
+  }
   const seen=new Set();let vol=0n,count=0;
   for(const l of logs){const k=l.transactionHash+l.logIndex;if(seen.has(k))continue;seen.add(k);count++;vol+=BigInt(l.data);}
   const volNum=Number(vol/10n**18n);
