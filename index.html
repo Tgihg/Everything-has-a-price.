@@ -191,7 +191,7 @@ for(const n of[1,2]){
  document.getElementById('exit'+n).onclick=async()=>{await ensure();
   const s=new ethers.Contract(POOLS[n],SABI,signer);await (await s.exit()).wait();log(n,'✅ 已全部退出');refresh()};
 }
-</script><script src="img9.js"></script><script>document.documentElement.style.setProperty('--bgm','url("'+window.IMG9+'")');document.documentElement.style.setProperty('--bgd','url("'+window.IMG9+'")');document.body.style.backgroundImage='url("'+window.IMG9+'")';document.body.style.backgroundSize='cover';document.body.style.backgroundPosition='center top';document.body.style.backgroundAttachment='fixed';document.querySelectorAll('[data-img]').forEach(e=>e.src=window['IMG'+e.dataset.img]);</script>
+</script><script src="img10.js"></script><script>document.documentElement.style.setProperty('--bgm','url("'+window.IMG10+'")');document.documentElement.style.setProperty('--bgd','url("'+window.IMG10+'")');document.body.style.backgroundImage='url("'+window.IMG10+'")';document.body.style.backgroundSize='cover';document.body.style.backgroundPosition='center top';document.body.style.backgroundAttachment='fixed';document.querySelectorAll('[data-img]').forEach(e=>e.src=window['IMG'+e.dataset.img]);</script>
 <script>
 const I18N={
 en:{"项目介绍":"About","一号池":"Pool 1","二号池":"Pool 2","图集":"Gallery","项目近况":"News","连接钱包":"Connect Wallet","质押":"Stake","取出本金":"Withdraw","领取奖励":"Claim","全部取出":"Exit","年化":"APR","全网质押":"Total Staked","奖励池":"Reward Pool","我的质押":"My Stake","可领奖励":"Claimable","关于 MAPK":"About MAPK","输入数量":"Enter amount"},
