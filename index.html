@@ -172,8 +172,50 @@ for(const n of[1,2]){
 const I18N={
 en:{"项目介绍":"About","一号池":"Pool 1","二号池":"Pool 2","图集":"Gallery","项目近况":"News","连接钱包":"Connect Wallet","质押":"Stake","取出本金":"Withdraw","领取奖励":"Claim","全部取出":"Exit","年化":"APR","全网质押":"Total Staked","奖励池":"Reward Pool","我的质押":"My Stake","可领奖励":"Claimable","关于 MAPK":"About MAPK","输入数量":"Enter amount"},
 ru:{"项目介绍":"О проекте","一号池":"Пул 1","二号池":"Пул 2","图集":"Галерея","项目近况":"Новости","连接钱包":"Подключить кошелёк","质押":"Стейкинг","取出本金":"Вывести","领取奖励":"Получить награду","全部取出":"Выйти","年化":"Годовых","全网质押":"Всего в стейкинге","奖励池":"Пул наград","我的质押":"Мой стейкинг","可领奖励":"Доступно","关于 MAPK":"О MAPK","输入数量":"Введите сумму"}};
+
+Object.assign(I18N.en,{
+"MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增发。其中 1.2 亿枚锁仓分期释放（前 24 个月每月释放 250 万，之后按周减半释放），管理权限已永久放弃（owner 转入黑洞地址），无人能拉黑地址或更改释放规则，合约源码已在 OKLink 与 Sourcify 双重验证。":"MAPK is a community token on X Layer mainnet, total supply 240M, never mintable again. 120M is locked and released in tranches (2.5M monthly for 24 months, then weekly halving). Ownership has been permanently renounced; no one can blacklist addresses or change the rules. Source verified on OKLink and Sourcify.",
+"代币合约":"Token contract","一号池合约":"Pool 1 contract","二号池合约":"Pool 2 contract",
+"代币部署上线，源码验证通过":"Token deployed, source verified",
+"管理权限永久放弃，规则不可更改":"Ownership renounced, rules immutable",
+"双池上线：一号池固定年化 10%，二号池每年发 50 万、2 年发完、年化自动浮动；两池各 100 万奖励，本金随时可取，可同时参与":"Dual pools live: Pool 1 fixed 10% APR; Pool 2 emits 500k/year for 2 years with floating APR. Each pool has 1M rewards, principal withdrawable anytime, join both.",
+"第一档锁仓释放 250 万枚":"First vesting release of 2.5M",
+"一号池 · 固定年化 10%":"Pool 1 · Fixed 10% APR",
+"固定年化 10%，奖励池 100 万 MAPK，按秒累计，本金随时可取。":"Fixed 10% APR, 1M MAPK reward pool, accrues per second, principal withdrawable anytime.",
+"二号池 · 浮动年化":"Pool 2 · Floating APR",
+"每年发 50 万 MAPK、2 年发完，年化 = 50万 ÷ 总质押量，自动浮动、每秒付息，本金随时可取。":"Emits 500k MAPK/year for 2 years. APR = 500k ÷ total staked, auto-floating, paid per second, principal withdrawable anytime.",
+"连接钱包后显示你的质押与待领奖励":"Connect wallet to see your stake and claimable rewards",
+"全部退出（本金+奖励）":"Exit all (principal + rewards)",
+"MAPK 是发行在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增发。合约源码已在 OKLink 与 Sourcify 双重验证，管理权限已永久放弃，无人可以冻结地址或更改受益人。":"MAPK is a community token issued on X Layer mainnet, total supply 240M, never mintable again. Source verified on OKLink and Sourcify, ownership permanently renounced; no one can freeze addresses or change beneficiaries.",
+"其中 1.2 亿枚锁仓在合约内，按月线性释放：前 24 个月每月释放 250 万枚，之后剩余部分按周释放、每 4 周减半，释放自动分配给两位受益人（60% / 40%），任何人都可以调用释放函数。":"120M is locked in the contract and released monthly: 2.5M per month for the first 24 months, then weekly with halving every 4 weeks, automatically split between two beneficiaries (60% / 40%). Anyone may call release().",
+"质押双池：一号池固定年化 10%，奖励池 100 万枚；二号池每年自动发放 50 万枚、连续 2 年，年化随总质押量浮动。两个池子本金随时可取，奖励按秒累计。":"Dual staking pools: Pool 1 fixed 10% APR with a 1M reward pool; Pool 2 automatically emits 500k per year for 2 years, APR floats with total staked. Principal withdrawable anytime in both, rewards accrue per second.",
+"域名 mapk.love 为项目官方页面，合约地址请以本页公布为准，谨防仿冒。":"mapk.love is the official page. Trust only the contract addresses shown here; beware of fakes.",
+"最新价格":"Latest Price","池内估算":"pool estimate",
+"MAPK 按池内约 8,300 MAPK = 1 OKB 估算，流动性较浅，实际以池内成交为准。每 30 秒更新。":"MAPK estimated at ~8,300 MAPK = 1 OKB in-pool; liquidity is shallow, actual trades may differ. Updates every 30s.",
+"质押挖矿":"Staking","浮动年化":"Floating APR","本金随时可取，奖励按秒累计":"Principal withdrawable anytime, rewards per second"});
+Object.assign(I18N.ru,{
+"MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增发。其中 1.2 亿枚锁仓分期释放（前 24 个月每月释放 250 万，之后按周减半释放），管理权限已永久放弃（owner 转入黑洞地址），无人能拉黑地址或更改释放规则，合约源码已在 OKLink 与 Sourcify 双重验证。":"MAPK — общественный токен в основной сети X Layer, всего 240 млн, дополнительной эмиссии не будет. 120 млн заблокировано и выпускается частями (2,5 млн в месяц 24 месяца, затем еженедельно с уполовиниванием). Права управления навсегда переданы в никуда; никто не может блокировать адреса или менять правила. Исходный код проверен на OKLink и Sourcify.",
+"代币合约":"Контракт токена","一号池合约":"Контракт пула 1","二号池合约":"Контракт пула 2",
+"代币部署上线，源码验证通过":"Токен запущен, код проверен",
+"管理权限永久放弃，规则不可更改":"Права управления переданы навсегда, правила неизменны",
+"双池上线：一号池固定年化 10%，二号池每年发 50 万、2 年发完、年化自动浮动；两池各 100 万奖励，本金随时可取，可同时参与":"Два пула запущены: пул 1 — фиксированные 10% годовых; пул 2 — 500 тыс. в год в течение 2 лет, плавающая ставка. В каждом пуле 1 млн наград, тело можно забрать в любое время, можно участвовать в обоих.",
+"第一档锁仓释放 250 万枚":"Первый выпуск заблокированных 2,5 млн",
+"一号池 · 固定年化 10%":"Пул 1 · Фиксированные 10%",
+"固定年化 10%，奖励池 100 万 MAPK，按秒累计，本金随时可取。":"Фиксированные 10% годовых, пул наград 1 млн MAPK, начисление каждую секунду, тело можно забрать в любое время.",
+"二号池 · 浮动年化":"Пул 2 · Плавающая ставка",
+"每年发 50 万 MAPK、2 年发完，年化 = 50万 ÷ 总质押量，自动浮动、每秒付息，本金随时可取。":"Выпускает 500 тыс. MAPK в год в течение 2 лет. Ставка = 500 тыс. ÷ общий стейкинг, плавает автоматически, выплата каждую секунду, тело можно забрать в любое время.",
+"连接钱包后显示你的质押与待领奖励":"Подключите кошелёк, чтобы увидеть стейкинг и награды",
+"全部退出（本金+奖励）":"Выйти полностью (тело + награды)",
+"MAPK 是发行在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增发。合约源码已在 OKLink 与 Sourcify 双重验证，管理权限已永久放弃，无人可以冻结地址或更改受益人。":"MAPK — общественный токен в основной сети X Layer, всего 240 млн, дополнительной эмиссии не будет. Код проверен на OKLink и Sourcify, права управления переданы навсегда; никто не может замораживать адреса или менять получателей.",
+"其中 1.2 亿枚锁仓在合约内，按月线性释放：前 24 个月每月释放 250 万枚，之后剩余部分按周释放、每 4 周减半，释放自动分配给两位受益人（60% / 40%），任何人都可以调用释放函数。":"120 млн заблокировано в контракте и выпускается ежемесячно: 2,5 млн в месяц первые 24 месяца, затем еженедельно с уполовиниванием каждые 4 недели, автоматически делится между двумя получателями (60% / 40%). Функцию выпуска может вызвать любой.",
+"质押双池：一号池固定年化 10%，奖励池 100 万枚；二号池每年自动发放 50 万枚、连续 2 年，年化随总质押量浮动。两个池子本金随时可取，奖励按秒累计。":"Два пула стейкинга: пул 1 — фиксированные 10% и пул наград 1 млн; пул 2 автоматически выпускает 500 тыс. в год в течение 2 лет, ставка плавает от общего стейкинга. Тело можно забрать в любое время, награды начисляются каждую секунду.",
+"域名 mapk.love 为项目官方页面，合约地址请以本页公布为准，谨防仿冒。":"mapk.love — официальная страница. Доверяйте только адресам контрактов на этой странице, остерегайтесь подделок.",
+"最新价格":"Последняя цена","池内估算":"оценка по пулу",
+"MAPK 按池内约 8,300 MAPK = 1 OKB 估算，流动性较浅，实际以池内成交为准。每 30 秒更新。":"MAPK оценивается примерно как 8 300 MAPK = 1 OKB в пуле; ликвидность низкая, фактические сделки могут отличаться. Обновление каждые 30 секунд.",
+"质押挖矿":"Стейкинг","浮动年化":"Плавающая ставка","本金随时可取，奖励按秒累计":"Тело можно забрать в любое время, награды каждую секунду"});
+
 const ORIG=new Map();
-function setLang(l){document.querySelectorAll('body *:not(script):not(style)').forEach(e=>{e.childNodes.forEach(n=>{if(n.nodeType==3){if(!ORIG.has(n))ORIG.set(n,n.nodeValue);let t=ORIG.get(n);if(l!='zh'){for(const k in I18N[l])t=t.split(k).join(I18N[l][k]);}n.nodeValue=t;}})});document.querySelectorAll('input').forEach(e=>{if(!e.dataset.ph)e.dataset.ph=e.placeholder;let t=e.dataset.ph;if(l!='zh')for(const k in I18N[l])t=t.split(k).join(I18N[l][k]);e.placeholder=t;});localStorage.setItem('lang',l);}
+function setLang(l){document.querySelectorAll('body *:not(script):not(style)').forEach(e=>{e.childNodes.forEach(n=>{if(n.nodeType==3){if(!ORIG.has(n))ORIG.set(n,n.nodeValue);let t=ORIG.get(n);if(l!='zh'){for(const k of Object.keys(I18N[l]).sort((a,b)=>b.length-a.length))t=t.split(k).join(I18N[l][k]);}n.nodeValue=t;}})});document.querySelectorAll('input').forEach(e=>{if(!e.dataset.ph)e.dataset.ph=e.placeholder;let t=e.dataset.ph;if(l!='zh')for(const k of Object.keys(I18N[l]).sort((a,b)=>b.length-a.length))t=t.split(k).join(I18N[l][k]);e.placeholder=t;});localStorage.setItem('lang',l);}
 setLang(localStorage.getItem('lang')||'zh');
 </script>
 </body></html>
