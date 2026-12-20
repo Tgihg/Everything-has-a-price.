@@ -122,7 +122,10 @@ MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增�
 <p style="line-height:1.8">次数计算：累计交易额每满 350 美元 +1 次（约 0.1% 交易返还），交易次数作为活跃度参考。按此规则，累计交易量达到 1 亿美元、交易次数超过 100 万次时，10 万枚奖励池正好在 2 年内发完。</p>
 <input id="airAddr" placeholder="输入钱包地址 0x..." style="width:100%">
 <button id="airCheck" class="primary" style="width:100%;margin-top:10px">查询我的空投次数</button>
-<div id="airResult" style="margin-top:10px;line-height:1.8"></div></div>
+<div id="airResult" style="margin-top:10px;line-height:1.8"></div>
+<button id="airDraw" style="width:100%;padding:14px;border:0;border-radius:16px;background:linear-gradient(90deg,#8fd0ff,#ffb7d9);font-size:17px;margin-top:10px">🎰 连接钱包抽奖</button>
+<button id="airSet" style="width:100%;padding:12px;border:0;border-radius:16px;background:#e8eefc;font-size:15px;margin-top:8px">管理员：把查询到的次数写入合约</button>
+<div id="airLog" style="margin-top:8px;line-height:1.7"></div></div>
 <script>
 document.getElementById('airCheck').onclick=async()=>{
  const a=document.getElementById('airAddr').value.trim().toLowerCase();
@@ -145,9 +148,13 @@ document.getElementById('airCheck').onclick=async()=>{
   for(const l of logs){const k=l.transactionHash+l.logIndex;if(seen.has(k))continue;seen.add(k);count++;vol+=BigInt(l.data);}
   const volNum=Number(vol/10n**18n);
   const chances=count==0?0:Math.min(20,1+Math.floor(count/5)+Math.floor(volNum/10000));
-  out.innerHTML='交易记录：'+count+' 笔<br>累计金额：'+volNum.toLocaleString()+' MAPK<br><b>空投次数：'+chances+' 次</b>'+(chances?'':'<br>暂无交易记录，先交易一次再来参与');
+  window.__air={a,chances};out.innerHTML='交易记录：'+count+' 笔<br>累计金额：'+volNum.toLocaleString()+' MAPK<br><b>空投次数：'+chances+' 次</b>'+(chances?'':'<br>暂无交易记录，先交易一次再来参与');
  }catch(e){out.textContent='查询失败，请稍后再试';}
 };
+const AIR='0x363B4751F312634fbF90cB1cf92E63d15Ae81C0d';
+const AIRABI=['function draw()','function chances(address) view returns(uint256)','function setChances(address[],uint256[])'];
+document.getElementById('airDraw').onclick=async()=>{const log=document.getElementById('airLog');try{await ensure();const c=new ethers.Contract(AIR,AIRABI,signer);const left=await c.chances(addr);if(left===0n){log.textContent='你的地址暂无可用次数，先查询并等管理员写入次数';return;}log.textContent='抽奖中…剩余次数 '+left;const rc=await (await c.draw()).wait();log.textContent='✅ 抽奖成功，奖励已到账，交易 '+rc.hash.slice(0,10)+'…';}catch(e){log.textContent='抽奖失败：'+(e.shortMessage||e.message);}};
+document.getElementById('airSet').onclick=async()=>{const log=document.getElementById('airLog');try{if(!window.__air){log.textContent='先查询一个地址';return;}await ensure();const c=new ethers.Contract(AIR,AIRABI,signer);log.textContent='写入中…';await (await c.setChances([window.__air.a],[window.__air.chances])).wait();log.textContent='✅ 已写入 '+window.__air.chances+' 次到 '+window.__air.a.slice(0,8)+'…';}catch(e){log.textContent='写入失败（需 owner 钱包）：'+(e.shortMessage||e.message);}};
 </script><div class="footer">MAPK · mapk.love · 本金随时可取，奖励按秒累计</div></div>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 <script>
