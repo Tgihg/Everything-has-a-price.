@@ -2,7 +2,7 @@
 <style>body{font-family:sans-serif;padding:20px;line-height:1.8;color:#2e4370}button{width:100%;padding:16px;font-size:17px;border:none;border-radius:16px;background:#f4a7c3;color:#fff;margin:10px 0}input{width:100%;padding:14px;font-size:16px;border-radius:12px;border:1px solid #ccc;box-sizing:border-box}#log{word-break:break-all;background:#f0f5ff;padding:12px;border-radius:12px}</style></head>
 <body><h2>部署 MAPK 空投合约（X Layer）</h2>
 <p>代币：0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42<br>规则：奖励池 10 万枚、2 年发完、每日上限 137 枚；每次抽奖 0~1 MAPK，0~0.5 概率 80%，0.5~1 概率 20%</p>
-<button id="connect">连接钱包</button>
+<button id="connect">连接钱包（插件/内置）</button><button id="connectWC">WalletConnect 跳转授权</button>
 <div id="info"></div>
 <button id="deploy" disabled>部署空投合约</button>
 <input id="fundAmt" type="number" placeholder="注入奖励数量 MAPK（预计 100000）">
@@ -41,4 +41,16 @@ document.getElementById('fund').onclick=async()=>{
  log('✅ 已注入 '+amt+' MAPK 到空投奖励池');
  }catch(e){log('注入失败：'+(e.shortMessage||e.message));}
 };
+</script><script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js"></script>
+<script>
+document.getElementById('connectWC').onclick=async()=>{
+ try{
+  const provider=await EthereumProvider.init({projectId:'882a0fc44d0f0da0133ee56bf5e19d69',chains:[196],rpcMap:{196:'https://rpc.xlayer.tech'},showQrModal:true,metadata:{name:'MAPK',description:'MAPK airdrop deploy',url:'http://mapk.love',icons:[]}});
+  await provider.enable();
+  const bp=new ethers.BrowserProvider(provider); signer=await bp.getSigner();
+  document.getElementById('info').textContent='钱包：'+await signer.getAddress()+'  chainId：196';
+  document.getElementById('deploy').disabled=false;
+ }catch(e){log('WalletConnect 授权取消或失败：'+e.message);}
+};
+window.onerror=(m)=>{document.getElementById('log').innerHTML+='页面脚本提示：'+m+'<br>';};
 </script></body></html>
