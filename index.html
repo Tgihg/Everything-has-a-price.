@@ -260,6 +260,7 @@ function showWalletPicker(){
  const url=encodeURIComponent(location.href);
  discovered.forEach(d=>list.appendChild(walletBtn('🔌 '+d.info.name,()=>{window.__eth=d.provider;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();})));
  if(window.ethereum&&!discovered.length)list.appendChild(walletBtn('🔌 浏览器钱包（MetaMask / OKX / Rabby 等）',()=>{window.__eth=window.ethereum;document.getElementById('walletPicker').style.display='none';document.getElementById('connect').click();}));
+ list.appendChild(walletBtn('📷 WalletConnect 扫码连接',connectWC));
  const links=[
   ['🦊 MetaMask（手机）','https://metamask.app.link/dapp/'+location.host+location.pathname],
   ['⭕ OKX Wallet（手机）','okx://wallet/dapp/details?dappUrl='+url],
@@ -277,4 +278,16 @@ function showWalletPicker(){
 document.getElementById('connect').addEventListener('click',e=>{
  if(!window.__eth&&!window.okxwallet&&!window.ethereum&&!discovered.length){e.stopImmediatePropagation();showWalletPicker();}
 },true);
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js"></script>
+<script>
+async function connectWC(){
+ try{
+  const provider=await EthereumProvider.init({projectId:'882a0fc44d0f0da0133ee56bf5e19d69',chains:[196],rpcMap:{196:'https://rpc.xlayer.tech'},showQrModal:true,metadata:{name:'MAPK',description:'MAPK staking',url:'http://mapk.love',icons:[]}});
+  await provider.enable();
+  window.__eth=provider;
+  document.getElementById('walletPicker').style.display='none';
+  document.getElementById('connect').click();
+ }catch(e){alert('WalletConnect 连接取消或失败');}
+}
 </script></body></html>
