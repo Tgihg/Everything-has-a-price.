@@ -13,10 +13,11 @@ button:disabled{opacity:.5}.row{display:flex;justify-content:space-between;paddi
 <button id="load" disabled>刷新全部状态</button><div id="state"></div></div>
 <div class="card"><h3>全部代币余额</h3><div id="bals">连接后刷新</div></div>
 <div class="card"><h3>理财 / 质押</h3><div id="earn">-</div></div>
-<div class="card"><h3>发起提案：转账</h3>
-<select id="tok"><option value="OKB">OKB</option><option value="USDT">USDT</option><option value="USDC">USDC</option><option value="USDG">USDG</option><option value="MAPK">MAPK</option><option value="MK">MK</option><option value="NYMK">NYMK</option></select>
-<input id="to" placeholder="收款地址"><input id="amt" placeholder="金额">
+<div class="card"><h3>发起提案：转账 / 授权</h3>
+<input id="tokAddr" placeholder="代币合约地址（留空 = OKB 原生币）">
+<input id="to" placeholder="收款 / 被授权地址"><input id="amt" placeholder="金额">
 <button id="propose" disabled>发起转账提案</button>
+<button id="approve" disabled>发起授权提案（approve）</button>
 <button id="sub" disabled>发起提案：创建子账号</button></div>
 <div class="card"><h3>全部提案</h3><div id="props">-</div></div>
 <div class="card"><h3>子账号 / 自动化任务 / 守护人</h3><div id="misc">-</div></div>
@@ -1151,16 +1152,20 @@ document.getElementById('connect').onclick=async()=>{try{
  try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:'0xc4'}]});}catch(e){}
  signer=await provider.getSigner();
  document.getElementById('me').textContent='已连接：'+await signer.getAddress();
- ['load','propose','sub'].forEach(id=>document.getElementById(id).disabled=false);
+ ['load','propose','approve','sub'].forEach(id=>document.getElementById(id).disabled=false);
  log('连接成功');loadAll();
 }catch(e){log('连接失败：'+(e.shortMessage||e.message||e));}};
 async function loadAll(){try{const w=wallet();const th=await w.threshold(),oc=await w.ownersCount(),tc=await w.txCount();
  let owners=[];for(let i=0;i<Number(oc);i++)owners.push(await w.owners(i));
  document.getElementById('state').innerHTML='<div class="row"><span>阈值</span><b>'+th+' / '+oc+'</b></div><div class="row"><span>提案总数</span><b>'+tc+'</b></div>'+owners.map((o,i)=>'<div class="small">owner'+(i+1)+'：'+o+'</div>').join('');
- let bh='<div class="row"><span>OKB</span><b>'+ethers.formatEther(await provider.getBalance(wa()))+'</b></div>';
+ const hidden=JSON.parse(localStorage.getItem('hiddenToks')||'[]');
+ let bh='';const okb=await provider.getBalance(wa());
+ if(okb>0n)bh+='<div class="row"><span>OKB<div class="small">原生币</div></span><b>'+ethers.formatEther(okb)+'</b></div>';
  for(const[k,[a,d]]of Object.entries(TOKENS)){const c=new ethers.Contract(a,['function balanceOf(address) view returns(uint256)'],provider);
-  bh+='<div class="row"><span>'+k+'</span><b>'+ethers.formatUnits(await c.balanceOf(wa()),d)+'</b></div>';}
- document.getElementById('bals').innerHTML=bh;
+  const bal=await c.balanceOf(wa());if(bal===0n)continue;
+  const hid=hidden.includes(a);
+  bh+='<div class="row"><span>'+k+'<div class="small">'+a+'</div></span><span><b>'+(hid?'***':ethers.formatUnits(bal,d))+'</b> <a href="#" onclick="toggleHide(\''+a+'\');return false;">'+(hid?'显示':'隐藏')+'</a></span></div>';}
+ document.getElementById('bals').innerHTML=bh||'钱包里暂无代币余额';
  let eh='';for(const[n,a]of POOLS){const c=new ethers.Contract(a,['function stakedOf(address) view returns(uint256)','function earned(address) view returns(uint256)','function totalStaked() view returns(uint256)','function rewardPool() view returns(uint256)'],provider);
   eh+='<div class="row"><span>'+n+' 已质押</span><b>'+ethers.formatEther(await c.stakedOf(wa()))+' MAPK</b></div><div class="row"><span>'+n+' 待领收益</span><b>'+ethers.formatEther(await c.earned(wa()))+' MAPK</b></div><div class="row"><span>'+n+' 总质押/奖励池</span><b>'+ethers.formatEther(await c.totalStaked())+' / '+ethers.formatEther(await c.rewardPool())+'</b></div>';}
  const ny=new ethers.Contract(TOKENS.NYMK[0],['function tokensPerUsd() view returns(uint256)','function totalSupply() view returns(uint256)'],provider);
@@ -1181,14 +1186,23 @@ async function loadAll(){try{const w=wallet();const th=await w.threshold(),oc=aw
  document.getElementById('misc').innerHTML=mh;
  log('刷新完成');
 }catch(e){log('刷新失败：'+(e.shortMessage||e.message||e));}}
+window.toggleHide=a=>{let h=JSON.parse(localStorage.getItem('hiddenToks')||'[]');
+ h=h.includes(a)?h.filter(x=>x!==a):[...h,a];localStorage.setItem('hiddenToks',JSON.stringify(h));loadAll();};
 window.act=async(fn,i)=>{try{log(fn+' #'+i+' …');const tx=await wallet()[fn](i);log('交易：'+tx.hash);await tx.wait();log('成功');loadAll();}catch(e){log('失败：'+(e.shortMessage||e.message||e));}};
 document.getElementById('load').onclick=loadAll;
-document.getElementById('propose').onclick=async()=>{try{const tok=document.getElementById('tok').value,to=document.getElementById('to').value.trim(),amt=document.getElementById('amt').value.trim();
- let tx;if(tok==='OKB'){tx=await wallet().propose(to,ethers.parseEther(amt),'0x');}
- else{const[a,d]=TOKENS[tok];const iface=new ethers.Interface(['function transfer(address,uint256)']);
-  tx=await wallet().propose(a,0,iface.encodeFunctionData('transfer',[to,ethers.parseUnits(amt,d)]));}
- log('提案交易：'+tx.hash);await tx.wait();log('提案已发起，等待其他 owner 确认');loadAll();
+async function tokenDecimals(a){try{return Number(await new ethers.Contract(a,['function decimals() view returns(uint8)'],provider).decimals());}catch(e){return 18;}}
+document.getElementById('propose').onclick=async()=>{try{const ta=document.getElementById('tokAddr').value.trim(),to=document.getElementById('to').value.trim(),amt=document.getElementById('amt').value.trim();
+ let tx;if(!ta){tx=await wallet().propose(to,ethers.parseEther(amt),'0x');}
+ else{const d=await tokenDecimals(ta);const iface=new ethers.Interface(['function transfer(address,uint256)']);
+  tx=await wallet().propose(ta,0,iface.encodeFunctionData('transfer',[to,ethers.parseUnits(amt,d)]));}
+ log('转账提案交易：'+tx.hash);await tx.wait();log('提案已发起，等待其他 owner 确认');loadAll();
 }catch(e){log('提案失败：'+(e.shortMessage||e.message||e));}};
+document.getElementById('approve').onclick=async()=>{try{const ta=document.getElementById('tokAddr').value.trim(),to=document.getElementById('to').value.trim(),amt=document.getElementById('amt').value.trim();
+ if(!ta){log('授权必须填代币合约地址');return;}
+ const d=await tokenDecimals(ta);const iface=new ethers.Interface(['function approve(address,uint256)']);
+ const tx=await wallet().propose(ta,0,iface.encodeFunctionData('approve',[to,ethers.parseUnits(amt,d)]));
+ log('授权提案交易：'+tx.hash);await tx.wait();log('授权提案已发起，等待其他 owner 确认');loadAll();
+}catch(e){log('授权提案失败：'+(e.shortMessage||e.message||e));}};
 document.getElementById('sub').onclick=async()=>{try{const iface=new ethers.Interface(ABI);
  const tx=await wallet().propose(wa(),0,iface.encodeFunctionData('createSubAccount',[]));
  log('子账号提案：'+tx.hash);await tx.wait();log('已发起，确认达阈值后执行');loadAll();
