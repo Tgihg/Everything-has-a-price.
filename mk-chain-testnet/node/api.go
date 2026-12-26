@@ -75,7 +75,15 @@ func (n *Node) proposerName(addr string) string {
 			return v.Name
 		}
 	}
+	if st, ok := n.state.Stakes[addr]; ok {
+		return st.Name
+	}
 	return ""
+}
+
+// proposerNameLocked 同 proposerName，调用方已持 n.mu
+func (n *Node) proposerNameLocked(addr string) string {
+	return n.proposerName(addr)
 }
 
 type txView struct {
@@ -111,11 +119,22 @@ func (n *Node) summarize(cb *CommittedBlock) blockSummary {
 func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	activeSet := n.state.ValidatorSetFor(n.state.Height + 1)
+	candidates, unbonding := 0, 0
+	for addr, st := range n.state.Stakes {
+		if st.Unbonding {
+			unbonding++
+		} else if st.AmountUMK >= types.ValidatorMinStakeUMK && !SetContains(activeSet, addr) {
+			candidates++
+		}
+	}
 	writeJSON(w, map[string]any{
 		"chain_id": n.cfg.Genesis.ChainID, "chain_name": n.cfg.Genesis.ChainName,
 		"node": n.cfg.Key.Name, "address": n.ID(),
-		"validator": n.IsValidator(), "height": n.state.Height, "last_hash": n.state.LastHash,
-		"validators": len(n.cfg.Genesis.Validators), "peers": len(n.peers),
+		"validator": SetContains(activeSet, n.ID()), "height": n.state.Height, "last_hash": n.state.LastHash,
+		"validators": len(activeSet), "candidates": candidates, "unbonding": unbonding,
+		"unbonding_blocks": n.state.UnbondingBlocks, "valset_delay_blocks": n.state.ValSetDelayBlocks,
+		"peers":              len(n.peers),
 		"mempool":            len(n.mempool),
 		"total_issued_umk":   n.state.TotalIssuedUMK,
 		"total_issued_mk":    formatMK(n.state.TotalIssuedUMK),
@@ -180,27 +199,78 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	type valView struct {
-		Name       string `json:"name"`
-		Address    string `json:"address"`
-		PubKeyHex  string `json:"pubkey_hex"`
-		StakeUMK   int64  `json:"stake_umk"`
-		StakeMK    string `json:"stake_mk"`
-		BalanceUMK int64  `json:"balance_umk"`
-		BalanceMK  string `json:"balance_mk"`
+		Name            string `json:"name"`
+		Address         string `json:"address"`
+		PubKeyHex       string `json:"pubkey_hex"`
+		StakeUMK        int64  `json:"stake_umk"`
+		StakeMK         string `json:"stake_mk"`
+		BalanceUMK      int64  `json:"balance_umk"`
+		BalanceMK       string `json:"balance_mk"`
+		Status          string `json:"status"` // active 活跃 / candidate 候选等待 / staking 质押未达门槛 / unbonding 解绑中
+		UnbondEndHeight int64  `json:"unbond_end_height,omitempty"`
 	}
-	vals := make([]valView, 0, len(n.cfg.Genesis.Validators))
-	for _, v := range n.cfg.Genesis.SortedValidators() {
-		bal := n.state.Balances[v.Address]
-		vals = append(vals, valView{
-			Name: v.Name, Address: v.Address, PubKeyHex: v.PubKeyHex,
-			StakeUMK: v.StakeUMK, StakeMK: formatMK(v.StakeUMK),
+	view := func(addr string, st *StakeInfo, status string) valView {
+		bal := n.state.Balances[addr]
+		return valView{
+			Name: st.Name, Address: addr, PubKeyHex: st.PubKeyHex,
+			StakeUMK: st.AmountUMK, StakeMK: formatMK(st.AmountUMK),
 			BalanceUMK: bal, BalanceMK: formatMK(bal),
-		})
+			Status: status, UnbondEndHeight: st.UnbondEndHeight,
+		}
 	}
-	total := len(vals)
+	// 活跃集 = 下一高度生效集
+	activeSet := n.state.ValidatorSetFor(n.state.Height + 1)
+	active := make([]valView, 0, len(activeSet))
+	for _, v := range activeSet {
+		st := n.state.Stakes[v.Address]
+		if st == nil {
+			st = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, Name: v.Name}
+		}
+		active = append(active, view(v.Address, st, "active"))
+	}
+	candidates := []valView{}
+	unbonding := []valView{}
+	for addr, st := range n.state.Stakes {
+		if SetContains(activeSet, addr) && !st.Unbonding {
+			continue
+		}
+		switch {
+		case st.Unbonding:
+			unbonding = append(unbonding, view(addr, st, "unbonding"))
+		case st.AmountUMK >= types.ValidatorMinStakeUMK:
+			candidates = append(candidates, view(addr, st, "candidate"))
+		default:
+			candidates = append(candidates, view(addr, st, "staking"))
+		}
+	}
+	sortViews := func(vs []valView) {
+		for i := 1; i < len(vs); i++ {
+			for j := i; j > 0 && vs[j].StakeUMK > vs[j-1].StakeUMK; j-- {
+				vs[j], vs[j-1] = vs[j-1], vs[j]
+			}
+		}
+	}
+	sortViews(candidates)
+	sortViews(unbonding)
+	// 待生效的集变更
+	var pending []map[string]any
+	for _, p := range n.state.PendingSets {
+		if p.EffectiveHeight > n.state.Height+1 {
+			pending = append(pending, map[string]any{
+				"effective_height": p.EffectiveHeight, "validators": len(p.Validators),
+			})
+		}
+	}
+	total := len(active)
 	writeJSON(w, map[string]any{
-		"validators": vals, "count": total,
-		"quorum_needed": total*2/3 + 1, // votes*3 > total*2 的最小票数
+		"validators": active, "count": total,
+		"candidates": candidates, "unbonding": unbonding,
+		"pending_valsets":     pending,
+		"quorum_needed":       total*2/3 + 1, // votes*3 > total*2 的最小票数
+		"min_stake_mk":        formatMK(types.ValidatorMinStakeUMK),
+		"max_validators":      types.MaxValidators,
+		"unbonding_blocks":    n.state.UnbondingBlocks,
+		"valset_delay_blocks": n.state.ValSetDelayBlocks,
 	})
 }
 
@@ -210,10 +280,30 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "address required", http.StatusBadRequest)
 		return
 	}
-	bal, nonce := n.Balance(addr)
-	writeJSON(w, map[string]any{
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	bal, nonce := n.state.Balances[addr], n.state.Nonces[addr]
+	resp := map[string]any{
 		"address": addr, "balance_umk": bal, "balance_mk": formatMK(bal), "nonce": nonce,
-	})
+		"stake_umk": int64(0), "stake_mk": "0", "validator_status": "none",
+	}
+	if st, ok := n.state.Stakes[addr]; ok {
+		resp["stake_umk"] = st.AmountUMK
+		resp["stake_mk"] = formatMK(st.AmountUMK)
+		resp["validator_name"] = st.Name
+		switch {
+		case st.Unbonding:
+			resp["validator_status"] = "unbonding"
+			resp["unbond_end_height"] = st.UnbondEndHeight
+		case SetContains(n.state.ValidatorSetFor(n.state.Height+1), addr):
+			resp["validator_status"] = "active"
+		case st.AmountUMK >= types.ValidatorMinStakeUMK:
+			resp["validator_status"] = "candidate"
+		default:
+			resp["validator_status"] = "staking"
+		}
+	}
+	writeJSON(w, resp)
 }
 
 func (n *Node) handleTx(w http.ResponseWriter, r *http.Request) {
@@ -230,7 +320,7 @@ func (n *Node) handleTx(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"tx_id": tx.ID(), "status": "in mempool"})
 	case http.MethodGet:
-		id := r.URL.Query().Get("id")
+		id := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("id")))
 		if id == "" {
 			http.Error(w, "id required", http.StatusBadRequest)
 			return
@@ -244,9 +334,18 @@ func (n *Node) handleTx(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		if e, ok := n.txIndex[id]; ok {
+			writeJSON(w, map[string]any{
+				"tx_id": id, "status": "confirmed", "height": e.height,
+				"tx": txView{TxID: id, Tx: e.tx},
+			})
+			return
+		}
+		// 兜底全量扫描（索引异常时仍可查，并回填索引）
 		for _, cb := range n.blocks {
 			for _, tx := range cb.Block.Txs {
 				if tx.ID() == id {
+					n.txIndex[id] = &txIndexEntry{height: cb.Block.Height, tx: tx}
 					writeJSON(w, map[string]any{
 						"tx_id": id, "status": "confirmed", "height": cb.Block.Height,
 						"tx": txView{TxID: id, Tx: tx},

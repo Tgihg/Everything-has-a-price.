@@ -7,6 +7,8 @@
 //	mapkd node --genesis genesis.json --key val1.json --listen 0.0.0.0:26656 \
 //	           --peers 127.0.0.1:26657,127.0.0.1:26658 --data data/val1 --api 127.0.0.1:27656
 //	mapkd send --key team.json --to mapk1... --amount-mk 1.5 --node http://127.0.0.1:27656
+//	mapkd stake --key val5.json --amount-mk 12000 --name val5 --node http://127.0.0.1:27656
+//	mapkd unstake --key val5.json --node http://127.0.0.1:27656
 //	mapkd status --node http://127.0.0.1:27656
 //	mapkd balance --address mapk1... --node http://127.0.0.1:27656
 //	mapkd run [blocks] [fast]                               旧单机模拟演示
@@ -47,6 +49,10 @@ func main() {
 		err = cmdNode(os.Args[2:])
 	case "send":
 		err = cmdSend(os.Args[2:])
+	case "stake":
+		err = cmdStake(os.Args[2:])
+	case "unstake":
+		err = cmdUnstake(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "balance":
@@ -66,7 +72,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|status|balance|run|init> [参数]")
+	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|status|balance|run|init> [参数]")
 	fmt.Println("详见 README.md")
 }
 
@@ -74,6 +80,8 @@ func cmdInitTestnet(args []string) error {
 	fs := flag.NewFlagSet("init-testnet", flag.ExitOnError)
 	out := fs.String("out", "testnet-data", "输出目录")
 	nVal := fs.Int("validators", 4, "验证者数量（1..105）")
+	unbonding := fs.Int64("unbonding-blocks", 0, "退出解绑期块数（0=默认7天=302400块；测试可用小值）")
+	valsetDelay := fs.Int64("valset-delay-blocks", 0, "验证者集变更延迟生效块数（0=默认10块）")
 	fs.Parse(args)
 	if *nVal < 1 || *nVal > types.MaxValidators {
 		return fmt.Errorf("validators must be 1..%d", types.MaxValidators)
@@ -84,7 +92,9 @@ func cmdInitTestnet(args []string) error {
 	}
 	genesis := &node.Genesis{
 		ChainID: types.ChainID, ChainName: types.ChainName,
-		Allocations: map[string]int64{},
+		Allocations:       map[string]int64{},
+		UnbondingBlocks:   *unbonding,
+		ValSetDelayBlocks: *valsetDelay,
 	}
 	for i := 1; i <= *nVal; i++ {
 		name := fmt.Sprintf("val%d", i)
@@ -281,6 +291,103 @@ func cmdSend(args []string) error {
 		tx.ID(), tx.From, tx.To, *amountMK, *feeMK, tx.Nonce)
 	fmt.Println("节点响应:", strings.TrimSpace(string(respBody)))
 	return nil
+}
+
+func submitTx(nodeURL string, tx *node.Tx) error {
+	body, _ := json.Marshal(tx)
+	resp, err := http.Post(nodeURL+"/tx", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("submit tx: %s: %s", resp.Status, strings.TrimSpace(string(respBody)))
+	}
+	fmt.Println("节点响应:", strings.TrimSpace(string(respBody)))
+	return nil
+}
+
+func fetchNonce(nodeURL, address string) (int64, error) {
+	var acct struct {
+		Nonce int64 `json:"nonce"`
+	}
+	if err := getJSON(nodeURL+"/account?address="+address, &acct); err != nil {
+		return 0, err
+	}
+	return acct.Nonce, nil
+}
+
+func cmdStake(args []string) error {
+	fs := flag.NewFlagSet("stake", flag.ExitOnError)
+	keyPath := fs.String("key", "", "质押账户密钥文件")
+	amountMK := fs.String("amount-mk", "", "质押金额（MK，成为验证者需累计 >= 12000）")
+	name := fs.String("name", "", "验证者名字（可选）")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *amountMK == "" {
+		return fmt.Errorf("--key, --amount-mk required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	amount, err := parseMK(*amountMK)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	valName := *name
+	if valName == "" {
+		valName = key.Name
+	}
+	tx, err := node.SignStakeTx(key, valName, amount, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("质押交易已提交 tx_id=%s from=%s amount=%s MK fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, *amountMK, *feeMK, tx.Nonce)
+	fmt.Println("提示: 质押累计 >= 12000 MK 后进入候选集，验证者集变更延迟若干块生效（见 /validators）")
+	return submitTx(*nodeURL, tx)
+}
+
+func cmdUnstake(args []string) error {
+	fs := flag.NewFlagSet("unstake", flag.ExitOnError)
+	keyPath := fs.String("key", "", "验证者密钥文件")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" {
+		return fmt.Errorf("--key required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignUnstakeTx(key, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("退出交易已提交 tx_id=%s from=%s fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, *feeMK, tx.Nonce)
+	fmt.Println("提示: 进入解绑期后不再出块/投票，期满质押币回到可用余额（解绑期见 /validators）")
+	return submitTx(*nodeURL, tx)
 }
 
 func cmdStatus(args []string) error {

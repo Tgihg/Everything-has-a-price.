@@ -67,6 +67,11 @@ func (p *peerConn) send(env *msgEnvelope) {
 	p.conn.Write(append(b, '\n'))
 }
 
+type txIndexEntry struct {
+	height int64
+	tx     *Tx
+}
+
 type Node struct {
 	cfg    Config
 	logger *log.Logger
@@ -76,6 +81,7 @@ type Node struct {
 	state       *State
 	blocks      []*CommittedBlock
 	mempool     map[string]*Tx
+	txIndex     map[string]*txIndexEntry    // 已确认交易索引，启动时由区块重建、确认时增量更新
 	proposals   map[string]*Block           // blockHash -> block（当前高度）
 	votes       map[string]map[string]*Vote // blockHash -> voter -> vote
 	votedHeight int64
@@ -113,19 +119,35 @@ func NewNode(cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Node{
+	n := &Node{
 		cfg: cfg, logger: cfg.Logger, priv: priv,
-		state: state, blocks: blocks,
+		state: state, blocks: blocks, txIndex: map[string]*txIndexEntry{},
 		mempool: map[string]*Tx{}, proposals: map[string]*Block{},
 		votes: map[string]map[string]*Vote{}, proposed: map[string]bool{},
 		seen: map[string]bool{}, peers: map[*peerConn]bool{},
 		heightStart: time.Now(), done: make(chan struct{}),
-	}, nil
+	}
+	for _, cb := range blocks {
+		for _, tx := range cb.Block.Txs {
+			n.txIndex[tx.ID()] = &txIndexEntry{height: cb.Block.Height, tx: tx}
+		}
+	}
+	return n, nil
 }
 
 func (n *Node) ID() string { return n.cfg.Key.Address }
+
+// IsValidator 本节点是否在下一高度生效的验证者集中
 func (n *Node) IsValidator() bool {
-	return n.cfg.Genesis.IsValidator(n.cfg.Key.Address)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return SetContains(n.state.ValidatorSetFor(n.state.Height+1), n.ID())
+}
+
+func (n *Node) isValidatorFor(height int64) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return SetContains(n.state.ValidatorSetFor(height), n.ID())
 }
 
 func (n *Node) Height() int64 {
@@ -414,20 +436,22 @@ func (n *Node) consensusLoop() {
 }
 
 func (n *Node) consensusTick() {
-	if !n.IsValidator() {
-		return
-	}
 	n.mu.Lock()
 	height := n.state.Height + 1
+	set := n.state.ValidatorSetFor(height)
+	if !SetContains(set, n.ID()) {
+		n.mu.Unlock()
+		return
+	}
 	// 轮次超时：提议者掉线则换下一位验证者提议
 	timeout := 2 * n.cfg.BlockTime
 	if time.Since(n.heightStart) > timeout*time.Duration(n.round+1) {
 		n.round++
 		n.logger.Printf("高度 %d 轮次超时，进入 round %d，提议者 %s",
-			height, n.round, n.cfg.Genesis.ProposerFor(height, n.round).Name)
+			height, n.round, ProposerForSet(set, height, n.round).Name)
 	}
 	round := n.round
-	proposer := n.cfg.Genesis.ProposerFor(height, round)
+	proposer := ProposerForSet(set, height, round)
 	key := fmt.Sprintf("%d/%d", height, round)
 	shouldPropose := proposer.Address == n.ID() && !n.proposed[key] &&
 		time.Since(n.heightStart) >= n.cfg.BlockTime
@@ -463,7 +487,7 @@ func (n *Node) propose(height, round int64) {
 		if len(txs) >= 500 {
 			break
 		}
-		if err := trial.applyTx(tx, n.ID()); err == nil {
+		if err := trial.applyTx(tx, n.ID(), height); err == nil {
 			txs = append(txs, tx)
 		}
 	}
@@ -501,7 +525,7 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 	}
 	// 校验区块对当前状态可执行
 	trial := n.state.Clone()
-	valid := trial.ValidateAndApplyBlock(n.cfg.Genesis, b) == nil
+	valid := trial.ValidateAndApplyBlock(b) == nil
 	if valid {
 		n.proposals[b.Hash] = b
 	}
@@ -511,7 +535,7 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 		n.logger.Printf("拒绝无效提议 height=%d proposer=%s", b.Height, b.Proposer)
 		return
 	}
-	if !n.IsValidator() || alreadyVoted {
+	if !n.isValidatorFor(b.Height) || alreadyVoted {
 		return
 	}
 	// 投票并广播
@@ -528,7 +552,14 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 }
 
 func (n *Node) onVote(v *Vote) {
-	if err := v.Verify(n.cfg.Genesis); err != nil {
+	n.mu.Lock()
+	if v.Height != n.state.Height+1 {
+		n.mu.Unlock()
+		return
+	}
+	set := n.state.ValidatorSetFor(v.Height)
+	n.mu.Unlock()
+	if err := v.Verify(set); err != nil {
 		return
 	}
 	n.mu.Lock()
@@ -547,7 +578,7 @@ func (n *Node) onVote(v *Vote) {
 		votes = append(votes, vote)
 	}
 	n.mu.Unlock()
-	if block != nil && QuorumReached(voteCount, len(n.cfg.Genesis.Validators)) {
+	if block != nil && QuorumReached(voteCount, len(set)) {
 		cb := &CommittedBlock{Block: block, Votes: votes}
 		if n.tryCommit(cb, nil) {
 			payload, _ := json.Marshal(cb)
@@ -571,11 +602,12 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 		}
 		return false
 	}
-	if err := ValidateVotes(n.cfg.Genesis, cb.Block, cb.Votes); err != nil {
+	set := n.state.ValidatorSetFor(cb.Block.Height)
+	if err := ValidateVotes(set, cb.Block, cb.Votes); err != nil {
 		n.logger.Printf("拒绝确认 height=%d: %v", cb.Block.Height, err)
 		return false
 	}
-	if err := n.state.ValidateAndApplyBlock(n.cfg.Genesis, cb.Block); err != nil {
+	if err := n.state.ValidateAndApplyBlock(cb.Block); err != nil {
 		n.logger.Printf("拒绝区块 height=%d: %v", cb.Block.Height, err)
 		return false
 	}
@@ -586,21 +618,17 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 	n.blocks = append(n.blocks, cb)
 	for _, tx := range cb.Block.Txs {
 		delete(n.mempool, tx.ID())
+		n.txIndex[tx.ID()] = &txIndexEntry{height: cb.Block.Height, tx: tx}
 	}
 	// 清理旧高度的提议/投票，重置轮次
 	n.proposals = map[string]*Block{}
 	n.votes = map[string]map[string]*Vote{}
 	n.round = 0
 	n.heightStart = time.Now()
-	proposerName := cb.Block.Proposer
-	for _, v := range n.cfg.Genesis.Validators {
-		if v.Address == cb.Block.Proposer {
-			proposerName = v.Name
-		}
-	}
+	proposerName := n.proposerNameLocked(cb.Block.Proposer)
 	n.logger.Printf("确认区块 height=%d proposer=%s txs=%d votes=%d/%d hash=%s",
 		cb.Block.Height, proposerName, len(cb.Block.Txs), len(cb.Votes),
-		len(n.cfg.Genesis.Validators), cb.Block.Hash[:12])
+		len(set), cb.Block.Hash[:12])
 	return true
 }
 
@@ -615,8 +643,23 @@ func (n *Node) addToMempool(tx *Tx) error {
 	if tx.Nonce < n.state.Nonces[tx.From] {
 		return errors.New("nonce too low (already executed)")
 	}
-	if n.state.Balances[tx.From] < tx.AmountUMK+tx.FeeUMK {
+	need := tx.FeeUMK
+	if tx.Kind() != TxUnstake {
+		need += tx.AmountUMK
+	}
+	if n.state.Balances[tx.From] < need {
 		return errors.New("insufficient balance")
+	}
+	if tx.Kind() == TxStake {
+		if st, ok := n.state.Stakes[tx.From]; ok && st.Unbonding {
+			return errors.New("account is unbonding")
+		}
+	}
+	if tx.Kind() == TxUnstake {
+		st, ok := n.state.Stakes[tx.From]
+		if !ok || st.AmountUMK <= 0 || st.Unbonding {
+			return errors.New("no active stake to unstake")
+		}
 	}
 	n.mempool[tx.ID()] = tx
 	return nil
@@ -629,7 +672,7 @@ func (n *Node) SubmitTx(tx *Tx) error {
 	}
 	payload, _ := json.Marshal(tx)
 	n.gossipOnce("tx:"+tx.ID(), &msgEnvelope{Type: "tx", From: n.ID(), Payload: payload}, nil)
-	n.logger.Printf("收到交易 %s from=%s to=%s amount=%d umk fee=%d umk nonce=%d",
-		tx.ID()[:12], tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce)
+	n.logger.Printf("收到交易 %s type=%s from=%s to=%s amount=%d umk fee=%d umk nonce=%d",
+		tx.ID()[:12], tx.Kind(), tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce)
 	return nil
 }

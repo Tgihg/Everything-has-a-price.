@@ -105,7 +105,7 @@
     <h2>验证者</h2>
     <div style="overflow-x:auto">
     <table>
-      <thead><tr><th>名称</th><th>地址</th><th>质押</th><th>余额</th></tr></thead>
+      <thead><tr><th>名称</th><th>地址</th><th>质押</th><th>余额</th><th>状态</th></tr></thead>
       <tbody id="valRows"><tr><td colspan="4">加载中…</td></tr></tbody>
     </table>
     </div>
@@ -163,12 +163,23 @@ async function refresh() {
     document.querySelectorAll('tr.block-row').forEach(tr =>
       tr.addEventListener('click', () => showBlock(+tr.dataset.height)));
 
-    $('valRows').innerHTML = vals.validators.map(v => `
-      <tr><td>${esc(v.name)}</td>
+    const statusTxt = {active:'活跃', candidate:'候选等待', staking:'质押未达门槛', unbonding:'解绑中'};
+    const row = v => `
+      <tr><td>${esc(v.name || '-')}</td>
           <td class="mono" title="${esc(v.address)}">${short(v.address,10)}</td>
-          <td>${esc(v.stake_mk)} MK</td><td>${esc(v.balance_mk)} MK</td></tr>`).join('');
+          <td>${esc(v.stake_mk)} MK</td><td>${esc(v.balance_mk)} MK</td>
+          <td>${statusTxt[v.status] || esc(v.status || '')}${v.unbond_end_height ? '（至高度 ' + v.unbond_end_height + '）' : ''}</td></tr>`;
+    $('valRows').innerHTML =
+      vals.validators.map(row).join('') +
+      (vals.candidates || []).map(row).join('') +
+      (vals.unbonding || []).map(row).join('');
+    const pending = (vals.pending_valsets || []).map(p =>
+      `高度 ${p.effective_height} 起验证者变为 ${p.validators} 名`).join('；');
     $('quorumHint').textContent =
-      `共 ${vals.count} 名验证者，区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。`;
+      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 105}，门槛 ${vals.min_stake_mk || '12000'} MK），` +
+      `区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。` +
+      `集变更延迟 ${vals.valset_delay_blocks || 10} 块生效，解绑期 ${vals.unbonding_blocks || 302400} 块。` +
+      (pending ? '待生效：' + pending + '。' : '');
   } catch (e) {
     $('liveTag').textContent = '未连接';
     showErr('连不上节点 API（' + apiBase + '）：' + e.message +

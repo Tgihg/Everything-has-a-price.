@@ -102,11 +102,37 @@ type Genesis struct {
 	ChainName   string             `json:"chain_name"`
 	Validators  []GenesisValidator `json:"validators"`
 	Allocations map[string]int64   `json:"allocations_umk"` // 预挖分配，总额须 = 1000 万 MK
+	// UnbondingBlocks 退出解绑期（块数），0 = 默认 7 天（302400 块，2 秒/块）
+	UnbondingBlocks int64 `json:"unbonding_blocks,omitempty"`
+	// ValSetDelayBlocks 验证者集变更延迟生效块数，0 = 默认 10 块
+	ValSetDelayBlocks int64 `json:"valset_delay_blocks,omitempty"`
+}
+
+const (
+	DefaultUnbondingBlocks   = 7 * 24 * 3600 / types.BlockTimeSeconds // 7 天
+	DefaultValSetDelayBlocks = 10
+)
+
+func (g *Genesis) UnbondingPeriod() int64 {
+	if g.UnbondingBlocks > 0 {
+		return g.UnbondingBlocks
+	}
+	return DefaultUnbondingBlocks
+}
+
+func (g *Genesis) ValSetDelay() int64 {
+	if g.ValSetDelayBlocks > 0 {
+		return g.ValSetDelayBlocks
+	}
+	return DefaultValSetDelayBlocks
 }
 
 func (g *Genesis) Validate() error {
 	if g.ChainID != types.ChainID {
 		return fmt.Errorf("chain_id must be %s", types.ChainID)
+	}
+	if g.UnbondingBlocks < 0 || g.ValSetDelayBlocks < 0 {
+		return errors.New("unbonding_blocks / valset_delay_blocks must be >= 0")
 	}
 	if len(g.Validators) == 0 || len(g.Validators) > types.MaxValidators {
 		return fmt.Errorf("validator count must be 1..%d", types.MaxValidators)
@@ -196,9 +222,18 @@ func (g *Genesis) Save(path string) error {
 
 // ---------- 交易 ----------
 
+// 交易类型：transfer 转账（空字符串兼容旧链数据）、stake 质押、unstake 退出解绑
+const (
+	TxTransfer = "transfer"
+	TxStake    = "stake"
+	TxUnstake  = "unstake"
+)
+
 type Tx struct {
+	Type      string `json:"type,omitempty"`
+	Name      string `json:"name,omitempty"` // stake 时的验证者名字（可选）
 	From      string `json:"from"`
-	To        string `json:"to"`
+	To        string `json:"to,omitempty"`
 	AmountUMK int64  `json:"amount_umk"`
 	FeeUMK    int64  `json:"fee_umk"`
 	Nonce     int64  `json:"nonce"`
@@ -206,9 +241,25 @@ type Tx struct {
 	SigHex    string `json:"sig_hex"`
 }
 
+func (tx *Tx) Kind() string {
+	if tx.Type == "" {
+		return TxTransfer
+	}
+	return tx.Type
+}
+
 func (tx *Tx) SignBytes() []byte {
-	return []byte(fmt.Sprintf("%s|tx|%s|%s|%d|%d|%d",
-		types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+	switch tx.Kind() {
+	case TxStake:
+		return []byte(fmt.Sprintf("%s|stake|%s|%d|%d|%d|%s",
+			types.ChainID, tx.From, tx.AmountUMK, tx.FeeUMK, tx.Nonce, tx.Name))
+	case TxUnstake:
+		return []byte(fmt.Sprintf("%s|unstake|%s|%d|%d",
+			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
+	default: // transfer，签名格式与旧版一致，兼容已有链数据
+		return []byte(fmt.Sprintf("%s|tx|%s|%s|%d|%d|%d",
+			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+	}
 }
 
 func (tx *Tx) ID() string {
@@ -221,21 +272,62 @@ func SignTx(key *KeyFile, to string, amountUMK, feeUMK, nonce int64) (*Tx, error
 	if err != nil {
 		return nil, err
 	}
-	tx := &Tx{From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
+	tx := &Tx{Type: TxTransfer, From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
+	tx.SigHex = hex.EncodeToString(ed25519.Sign(priv, tx.SignBytes()))
+	return tx, nil
+}
+
+// SignStakeTx 构造质押交易：锁定 amountUMK 成为验证者候选（可追加质押）
+func SignStakeTx(key *KeyFile, name string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	priv, err := key.PrivKey()
+	if err != nil {
+		return nil, err
+	}
+	tx := &Tx{Type: TxStake, Name: name, From: key.Address, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
+	tx.SigHex = hex.EncodeToString(ed25519.Sign(priv, tx.SignBytes()))
+	return tx, nil
+}
+
+// SignUnstakeTx 构造退出交易：全部质押进入解绑期，期满回到可用余额
+func SignUnstakeTx(key *KeyFile, feeUMK, nonce int64) (*Tx, error) {
+	priv, err := key.PrivKey()
+	if err != nil {
+		return nil, err
+	}
+	tx := &Tx{Type: TxUnstake, From: key.Address, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
 	tx.SigHex = hex.EncodeToString(ed25519.Sign(priv, tx.SignBytes()))
 	return tx, nil
 }
 
 // VerifyBasic 校验签名、地址与公钥对应、金额与最低手续费（不查状态）
 func (tx *Tx) VerifyBasic() error {
-	if tx.AmountUMK <= 0 {
-		return errors.New("amount must be > 0")
+	switch tx.Kind() {
+	case TxTransfer:
+		if tx.AmountUMK <= 0 {
+			return errors.New("amount must be > 0")
+		}
+		if tx.To == "" {
+			return errors.New("bad recipient")
+		}
+	case TxStake:
+		if tx.AmountUMK <= 0 {
+			return errors.New("stake amount must be > 0")
+		}
+		if len(tx.Name) > 64 {
+			return errors.New("validator name too long")
+		}
+	case TxUnstake:
+		if tx.AmountUMK != 0 {
+			return errors.New("unstake amount must be 0 (full exit)")
+		}
+	default:
+		return fmt.Errorf("unknown tx type %q", tx.Type)
 	}
 	if tx.FeeUMK < types.MinFeeUMK {
 		return errors.New("fee below minimum 0.01 MK")
 	}
-	if tx.Nonce < 0 || tx.To == "" {
-		return errors.New("bad nonce or recipient")
+	if tx.Nonce < 0 {
+		return errors.New("bad nonce")
 	}
 	pub, err := hex.DecodeString(tx.PubKeyHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
@@ -299,9 +391,27 @@ func (v *Vote) SignBytes() []byte {
 	return []byte(fmt.Sprintf("%s|vote|%d|%s", types.ChainID, v.Height, v.BlockHash))
 }
 
-func (v *Vote) Verify(g *Genesis) error {
-	if !g.IsValidator(v.Voter) {
-		return errors.New("voter is not a validator")
+// ProposerForSet 在给定验证者集（按地址排序）中轮转选提议者
+func ProposerForSet(set []GenesisValidator, height, round int64) GenesisValidator {
+	sorted := make([]GenesisValidator, len(set))
+	copy(sorted, set)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Address < sorted[j].Address })
+	n := int64(len(sorted))
+	return sorted[((height+round)%n+n)%n]
+}
+
+func SetContains(set []GenesisValidator, addr string) bool {
+	for _, v := range set {
+		if v.Address == addr {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *Vote) Verify(set []GenesisValidator) error {
+	if !SetContains(set, v.Voter) {
+		return errors.New("voter is not in the validator set for this height")
 	}
 	pub, err := hex.DecodeString(v.PubKeyHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
@@ -323,11 +433,15 @@ type CommittedBlock struct {
 }
 
 // ValidateBlockStructure 校验提议者、奖励、哈希与提议者签名（不查状态）
-func ValidateBlockStructure(g *Genesis, b *Block) error {
+// set 为该高度生效的验证者集
+func ValidateBlockStructure(set []GenesisValidator, b *Block) error {
 	if b.Height <= 0 {
 		return errors.New("bad height")
 	}
-	proposer := g.ProposerFor(b.Height, b.Round)
+	if len(set) == 0 {
+		return errors.New("empty validator set")
+	}
+	proposer := ProposerForSet(set, b.Height, b.Round)
 	if b.Proposer != proposer.Address {
 		return fmt.Errorf("wrong proposer for height %d round %d", b.Height, b.Round)
 	}
@@ -353,8 +467,8 @@ func ValidateBlockStructure(g *Genesis, b *Block) error {
 	return nil
 }
 
-// ValidateVotes 校验投票集合达到 2/3 以上且无重复投票者
-func ValidateVotes(g *Genesis, b *Block, votes []*Vote) error {
+// ValidateVotes 校验投票集合达到 2/3 以上且无重复投票者（set 为该高度生效集）
+func ValidateVotes(set []GenesisValidator, b *Block, votes []*Vote) error {
 	seen := map[string]bool{}
 	for _, v := range votes {
 		if v.Height != b.Height || v.BlockHash != b.Hash {
@@ -364,12 +478,12 @@ func ValidateVotes(g *Genesis, b *Block, votes []*Vote) error {
 			return errors.New("duplicate vote")
 		}
 		seen[v.Voter] = true
-		if err := v.Verify(g); err != nil {
+		if err := v.Verify(set); err != nil {
 			return err
 		}
 	}
-	if !QuorumReached(len(votes), len(g.Validators)) {
-		return fmt.Errorf("votes %d/%d below 2/3 quorum", len(votes), len(g.Validators))
+	if !QuorumReached(len(votes), len(set)) {
+		return fmt.Errorf("votes %d/%d below 2/3 quorum", len(votes), len(set))
 	}
 	return nil
 }

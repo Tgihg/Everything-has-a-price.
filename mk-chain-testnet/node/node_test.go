@@ -54,7 +54,7 @@ func TestTxSignAndFeeSplit(t *testing.T) {
 		t.Fatal(err)
 	}
 	proposer := valKeys[0].Address
-	if err := state.applyTx(tx, proposer); err != nil {
+	if err := state.applyTx(tx, proposer, 1); err != nil {
 		t.Fatal(err)
 	}
 	if state.Balances[alice.Address] != 2_000_000 {

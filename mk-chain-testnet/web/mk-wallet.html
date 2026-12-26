@@ -124,6 +124,24 @@
       等约 2 秒打包上链后自动刷新余额。私钥不出本机。</div>
     <div id="txResult" class="hint" style="font-size:13px"></div>
   </section>
+
+  <section class="card" id="stakeCard">
+    <h2>质押成为验证者</h2>
+    <div class="hint" id="stakeHint">质押累计 ≥ 12,000 MK 进入候选集（上限 105 名，按质押额排序），
+      验证者集变更延迟若干块生效。收益 = 出块奖励 5 MK/块（轮流提议）+ 手续费 90% 分成，
+      无额外利息。退出后进入解绑期（默认 7 天），期满质押币回到可用余额。</div>
+    <label>质押金额（MK，可追加质押）</label>
+    <input id="stakeAmount" inputmode="decimal" placeholder="例如 12000">
+    <label>验证者名字（可选）</label>
+    <input id="stakeName" placeholder="例如 val5" autocomplete="off">
+    <label>手续费（MK，已自动填最低 0.01）</label>
+    <input id="stakeFee" inputmode="decimal" value="0.01">
+    <div class="row" style="margin-top:12px">
+      <button id="stakeBtn">质押</button>
+      <button id="unstakeBtn" class="danger">退出验证者（解绑）</button>
+    </div>
+    <div id="stakeResult" class="hint" style="font-size:13px"></div>
+  </section>
 </main>
 <footer>
   测试网钱包，未经审计、不可上主网。<br>
@@ -271,7 +289,24 @@ const MKCrypto = (() => {
       nonce, pubkey_hex: kp.pubkeyHex, sig_hex: toHex(sig),
     };
   }
-  return { keypairFromSeed, generateSeed, importPrivkey, sign, signTx, toHex, fromHex };
+  // 质押/退出交易签名，消息格式与 Go 节点一致
+  async function signStakeTx(kp, name, amountUMK, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|stake|${kp.address}|${amountUMK}|${feeUMK}|${nonce}|${name || ''}`;
+    const sig = await sign(kp, new TextEncoder().encode(msg));
+    return {
+      type: 'stake', name: name || '', from: kp.address, amount_umk: amountUMK,
+      fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, sig_hex: toHex(sig),
+    };
+  }
+  async function signUnstakeTx(kp, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|unstake|${kp.address}|${feeUMK}|${nonce}`;
+    const sig = await sign(kp, new TextEncoder().encode(msg));
+    return {
+      type: 'unstake', from: kp.address, amount_umk: 0,
+      fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, sig_hex: toHex(sig),
+    };
+  }
+  return { keypairFromSeed, generateSeed, importPrivkey, sign, signTx, signStakeTx, signUnstakeTx, toHex, fromHex };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 </script>
@@ -311,7 +346,11 @@ async function refreshBalance() {
   try {
     const a = await api('/account?address=' + encodeURIComponent(kp.address));
     $('balance').textContent = a.balance_mk;
-    $('nonceHint').textContent = 'nonce：' + a.nonce + '（已发交易数）· 节点：' + apiBase;
+    const statusTxt = {none:'未质押', staking:'质押未达 12,000 门槛', candidate:'候选验证者（等待生效/名额）',
+      active:'活跃验证者', unbonding:'解绑中'}[a.validator_status] || a.validator_status;
+    $('nonceHint').textContent = 'nonce：' + a.nonce + ' · 质押：' + (a.stake_mk || '0') +
+      ' MK（' + statusTxt + (a.unbond_end_height ? '，解绑结束高度 ' + a.unbond_end_height : '') +
+      '）· 节点：' + apiBase;
     showErr('');
     return a;
   } catch (e) {
@@ -436,6 +475,64 @@ $('sendBtn').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
   }
+});
+
+async function submitAndWait(tx, resultEl) {
+  const resp = await api('/tx', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(tx),
+  });
+  resultEl.innerHTML = '交易已提交，ID <span class="mono">' + resp.tx_id + '</span>，等待上链…';
+  for (let i = 0; i < 30; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      const st = await api('/tx?id=' + resp.tx_id);
+      if (st.status === 'confirmed') {
+        resultEl.innerHTML = '✅ 已上链！区块高度 ' + st.height +
+          '，交易ID <span class="mono">' + resp.tx_id + '</span>';
+        break;
+      }
+    } catch (_) { /* 继续等 */ }
+    if (i === 29) resultEl.innerHTML = '交易已提交但 30 秒内未确认，ID <span class="mono">' +
+      resp.tx_id + '</span>，可在区块浏览器查询。';
+  }
+  await refreshBalance();
+}
+
+$('stakeBtn').addEventListener('click', async () => {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  showErr(''); showOk('');
+  let amountUMK, feeUMK;
+  try {
+    amountUMK = parseMK($('stakeAmount').value);
+    feeUMK = parseMK($('stakeFee').value || '0.01');
+  } catch (e) { showErr(e.message); return; }
+  if (amountUMK <= 0) { showErr('质押金额必须大于 0'); return; }
+  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  const btn = $('stakeBtn'); btn.disabled = true;
+  try {
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    if (acct.balance_umk < amountUMK + feeUMK) throw new Error('余额不足（含手续费）');
+    const tx = await MKCrypto.signStakeTx(kp, $('stakeName').value.trim(), amountUMK, feeUMK, acct.nonce);
+    await submitAndWait(tx, $('stakeResult'));
+  } catch (e) { showErr('质押失败：' + e.message); }
+  finally { btn.disabled = false; }
+});
+
+$('unstakeBtn').addEventListener('click', async () => {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  if (!confirm('确认退出验证者？全部质押进入解绑期（默认 7 天），期间不能出块/投票，也不能重新质押，期满币回到可用余额。')) return;
+  showErr(''); showOk('');
+  let feeUMK;
+  try { feeUMK = parseMK($('stakeFee').value || '0.01'); } catch (e) { showErr(e.message); return; }
+  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  const btn = $('unstakeBtn'); btn.disabled = true;
+  try {
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    const tx = await MKCrypto.signUnstakeTx(kp, feeUMK, acct.nonce);
+    await submitAndWait(tx, $('stakeResult'));
+  } catch (e) { showErr('退出失败：' + e.message); }
+  finally { btn.disabled = false; }
 });
 
 // 打开页面时恢复本机保存的钱包

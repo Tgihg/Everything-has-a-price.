@@ -1,0 +1,124 @@
+=== 1) 初始化创世（4验证者，解绑期30块，集变更延迟10块）===
+验证者 val1 地址 mapk1580990a26a7ad87b6de4173b7734b0d72b28637a 质押 12000 MK
+验证者 val2 地址 mapk1864ad92f271eceb9712b290bbf12bdbc2046b53a 质押 12000 MK
+验证者 val3 地址 mapk1b9e92fdd35ae505acd7fc76e46ec673221478c64 质押 12000 MK
+验证者 val4 地址 mapk1cd1ea7d9e5256328a7009b4d49961d9050e0da1b 质押 12000 MK
+预挖 team 地址 mapk1930d8bbc5b470b929aa7f30ca30de7289de308ec 金额 5000000 MK
+预挖 airdrop 地址 mapk19fed1cee2905e37ee75ca13011c7addafc208781 金额 2500000 MK
+预挖 liquidity 地址 mapk1bf47a21b26c1bce14b5872f7dff1a050ef936e34 金额 2500000 MK
+创世文件: /tmp/mkstake-test/genesis.json
+密钥目录: /tmp/mkstake-test/keys （测试网密钥，勿用于主网资产）
+账户 val5 地址 mapk11d79d0a3e791c4eb82193e31deee2585d8c66bf6 密钥已保存 /tmp/mkstake-test/keys/val5.json
+val5 地址 mapk11d79d0a3e791c4eb82193e31deee2585d8c66bf6
+val1 地址 mapk1580990a26a7ad87b6de4173b7734b0d72b28637a
+=== 2) 启动 4 创世节点 + val5（未质押的普通节点），出块间隔500ms（测试加速）===
+val1 已启动 pid=4536 p2p=26656 api=27656
+val2 已启动 pid=4537 p2p=26657 api=27657
+val3 已启动 pid=4538 p2p=26658 api=27658
+val4 已启动 pid=4539 p2p=26659 api=27659
+val5 已启动 pid=4540 p2p=26660 api=27660
+--- /status
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","block_time_seconds":2,"candidates":0,"chain_id":"mapk-testnet-1","chain_name":"MAPK Mainnet Public Chain","height":6,"last_hash":"0d1c096f21ebc7fff3ea19d0529a53b4b0665f3e792d52e60db4bf514fc942de","mempool":0,"min_fee_umk":10000,"node":"val1","peers":8,"total_burned_mk":"0","total_burned_umk":0,"total_issued_mk":"10048030","total_issued_umk":10048030000000,"unbonding":0,"unbonding_blocks":30,"validator":true,"validators":4,"valset_delay_blocks":10}
+
+--- /validators 概要
+{
+    "candidates": [],
+    "count": 4,
+    "max_validators": 105,
+    "min_stake_mk": "12000",
+    "pending_valsets": null,
+    "quorum_needed": 3,
+    "unbonding": [],
+    "unbonding_blocks": 30,
+    "validators": [
+        {
+            "name": "val1",
+            "address": "mapk1580990a26a7ad87b6de4173b7734b0d72b28637a",
+            "pubkey_hex": "3bc26d8c393713ef4de37944116e144fe7ffdbcb3cbf22d52ae8d9c2fb53bc85",
+            "stake_umk": 12000000000,
+            "stake_mk": "12000",
+            "balance_umk": 5000000,
+            "balance_mk": "5",
+            "status": "active"
+        },
+        {
+            "name": "val2",
+            "address": "mapk1864ad92f271eceb9712b290bbf12bdbc2046b53a",
+            "pubkey_hex": "600c260949dda029372a02eb80b6487f36788d239087264977bdc960a9e66f5d",
+            "stake_umk": 12000000000,
+            "stake_mk": "12000",
+            "balance_umk": 10000000,
+            "balance_mk": "10",
+            "status": "active"
+        },
+=== 3) team 转 20000 MK 给 val5 ===
+交易已提交 tx_id=e4f479193c91acb03e819284f1d64bbc6dde5040487b783903e0c4bb4fd2185c from=mapk1930d8bbc5b470b929aa7f30ca30de7289de308ec to=mapk11d79d0a3e791c4eb82193e31deee2585d8c66bf6 amount=20000 MK fee=0.01 MK nonce=0
+节点响应: {"status":"in mempool","tx_id":"e4f479193c91acb03e819284f1d64bbc6dde5040487b783903e0c4bb4fd2185c"}
+{"address":"mapk11d79d0a3e791c4eb82193e31deee2585d8c66bf6","balance_mk":"20000","balance_umk":20000000000,"nonce":0,"stake_mk":"0","stake_umk":0,"validator_status":"none"}
+
+=== 4) val5 用钱包页面同一份 JS 代码签名质押 12000 MK ===
+已提取钱包 mk-crypto 脚本 6385 字节
+JS签名质押提交响应: {"status":"in mempool","tx_id":"4366071a2d7567d532f1d85922fe878fd4327ed3f504ec3534a1df5313b534e3"} nonce 0
+质押交易ID 4366071a2d7567d532f1d85922fe878fd4327ed3f504ec3534a1df5313b534e3
+--- /tx 查询质押交易
+{"height":11,"status":"confirmed","tx":{"tx_id":"4366071a2d7567d532f1d85922fe878fd4327ed3f504ec3534a1df5313b534e3","type":"stake","name":"val5","from":"mapk11d79d0a3e791c4eb82193e31deee2585d8c66bf6","amount_umk":12000000000,"fee_umk":10000,"nonce":0,"pubkey_hex":"41a0b2e0b406e2582320cd07a2bb42671ea1e087a124ae158ee22d390e4214af","sig_hex":"d470240f6b4701a63fb0bbca3c3a7519286580361b64ef18d8ecc4f2e32
+--- /account val5
+{"address":"mapk11d79d0a3e791c4eb82193e31deee2585d8c66bf6","balance_mk":"7999.99","balance_umk":7999990000,"nonce":1,"stake_mk":"12000","stake_umk":12000000000,"validator_name":"val5","validator_status":"candidate"}
+
+=== 5) 等待验证者集延迟生效（+10块）变为5人，quorum 4/5 ===
+validators/quorum = 4 3
+validators/quorum = 4 3
+validators/quorum = 4 3
+validators/quorum = 4 3
+validators/quorum = 5 4
+val5 mapk11d79d0a3e 12000 MK active
+val1 mapk1580990a26 12000 MK active
+val2 mapk1864ad92f2 12000 MK active
+val3 mapk1b9e92fdd3 12000 MK active
+val4 mapk1cd1ea7d9e 12000 MK active
+candidates [] pending None
+=== 6) 等待 val5 提议出块 ===
+val5 提议的区块: []
+val5 提议的区块: []
+val5 提议的区块: []
+val5 提议的区块: [(25, 'val5', 4)]
+=== 7) 创世验证者 val1 申请退出（CLI unstake）===
+退出交易已提交 tx_id=8a07ec0ce4dc3eab66c8bc5d4ed6a564ca2c9ff9928ae9b3d8d8d8a449b3a5cd from=mapk1580990a26a7ad87b6de4173b7734b0d72b28637a fee=0.01 MK nonce=0
+提示: 进入解绑期后不再出块/投票，期满质押币回到可用余额（解绑期见 /validators）
+节点响应: {"status":"in mempool","tx_id":"8a07ec0ce4dc3eab66c8bc5d4ed6a564ca2c9ff9928ae9b3d8d8d8a449b3a5cd"}
+--- /account val1
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","balance_mk":"34.99","balance_umk":34990000,"nonce":1,"stake_mk":"12000","stake_umk":12000000000,"unbond_end_height":57,"validator_name":"val1","validator_status":"unbonding"}
+
+--- 等待集变更生效（+10块）变为4人且 val1 解绑中
+count/quorum/unbonding = 5 4 [('val1', 'unbonding', 57)]
+count/quorum/unbonding = 5 4 [('val1', 'unbonding', 57)]
+count/quorum/unbonding = 5 4 [('val1', 'unbonding', 57)]
+count/quorum/unbonding = 5 4 [('val1', 'unbonding', 57)]
+count/quorum/unbonding = 4 3 [('val1', 'unbonding', 57)]
+val1 退出后链继续出块: 高度 36 -> 44
+=== 8) 等待解绑期满（30块）质押币返还 val1 ===
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","balance_mk":"44.99","balance_umk":44990000,"nonce":1,"stake_mk":"12000","stake_umk":12000000000,"unbond_end_height":57,"validator_name":"val1","validator_status":"unbonding"}
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","balance_mk":"44.99","balance_umk":44990000,"nonce":1,"stake_mk":"12000","stake_umk":12000000000,"unbond_end_height":57,"validator_name":"val1","validator_status":"unbonding"}
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","balance_mk":"44.99","balance_umk":44990000,"nonce":1,"stake_mk":"12000","stake_umk":12000000000,"unbond_end_height":57,"validator_name":"val1","validator_status":"unbonding"}
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","balance_mk":"44.99","balance_umk":44990000,"nonce":1,"stake_mk":"12000","stake_umk":12000000000,"unbond_end_height":57,"validator_name":"val1","validator_status":"unbonding"}
+{"address":"mapk1580990a26a7ad87b6de4173b7734b0d72b28637a","balance_mk":"12044.99","balance_umk":12044990000,"nonce":1,"stake_mk":"0","stake_umk":0,"validator_status":"none"}
+--- 最终 /status
+{"address":"mapk1864ad92f271eceb9712b290bbf12bdbc2046b53a","block_time_seconds":2,"candidates":0,"chain_id":"mapk-testnet-1","chain_name":"MAPK Mainnet Public Chain","height":58,"last_hash":"e5e77c68f9e329a7a8c094dcfd7dbaab3476f65757d161b22b570a2b036f1b2a","mempool":0,"min_fee_umk":10000,"node":"val2","peers":8,"total_burned_mk":"0.003","total_burned_umk":3000,"total_issued_mk":"10048290","total_issued_umk":10048290000000,"unbonding":0,"unbonding_blocks":30,"validator":true,"validators":4,"valset_delay_blocks":10}
+
+--- 最终 /validators 概要
+count 4 quorum 3
+val5 12000 MK stake, balance 8039.99 active
+val2 12000 MK stake, balance 70.009 active
+val3 12000 MK stake, balance 70 active
+val4 12000 MK stake, balance 65.018 active
+candidates [] unbonding []
+=== val5 节点日志（提议/确认摘录）===
+[val5] 2026/12/26 16:06:14.767032 确认区块 height=1 proposer=val2 txs=0 votes=3/4 hash=a50bf1a2d370
+[val5] 2026/12/26 16:06:15.364659 确认区块 height=2 proposer=val3 txs=0 votes=3/4 hash=e4bf6f6f9001
+[val5] 2026/12/26 16:06:15.965510 确认区块 height=3 proposer=val4 txs=0 votes=3/4 hash=17501a36e560
+[val5] 2026/12/26 16:06:16.564207 确认区块 height=4 proposer=val1 txs=0 votes=3/4 hash=df8588b6602d
+[val5] 2026/12/26 16:06:17.163352 确认区块 height=5 proposer=val2 txs=0 votes=3/4 hash=d654b1f29948
+[val5] 2026/12/26 16:06:17.763779 确认区块 height=6 proposer=val3 txs=0 votes=3/4 hash=0d1c096f21eb
+[val5] 2026/12/26 16:06:18.370394 确认区块 height=7 proposer=val4 txs=1 votes=3/4 hash=8dce8e61ea21
+[val5] 2026/12/26 16:06:18.963730 确认区块 height=8 proposer=val1 txs=0 votes=3/4 hash=e1c25ec82802
+=== 实测完成 ===
