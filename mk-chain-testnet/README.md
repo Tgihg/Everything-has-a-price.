@@ -1,35 +1,111 @@
-# MAPK Mainnet Public Chain — 测试网脚手架
+# MAPK Mainnet Public Chain — 多节点测试网
 
-独立 L1 公链（Solana 式 PoS）的最小可编译脚手架。**当前是单机模拟链核心，
-不是完整公链**：无 P2P 网络、无 BFT 共识、无状态同步。结构对齐 Cosmos SDK
-（`x/mk` 发行模块），真链阶段把逻辑迁入 Cosmos SDK + CometBFT。
+独立 L1 公链（Solana 式 PoS）的**多节点测试网实现**：节点以独立进程通过 TCP
+联网，验证者轮流提议区块、投票确认，支持 Ed25519 签名转账与节点重启同步。
 
-## 定版参数（2026-12-26）
+> ⚠️ 这是测试网，未经安全审计，**不能直接上主网**。与主网的差距见文末。
+
+## 定版参数（2026-12-26，不要擅自修改）
 - 2 秒出块；原生币 MK（1 MK = 1,000,000 umk）
 - 每块奖励 5 MK，每 10,000,000 块 ×0.98，无总量上限
-- 验证者质押门槛 12,000 MK，上限 105
+- 验证者质押门槛 12,000 MK，上限 105（创世验证者集固定，质押交易未实现）
 - 预挖 1000 万 MK：团队 500 万 / 空投 250 万 / 流动性 250 万
-- 手续费最低 0.01 MK，90% 给验证者、10% 销毁
-- 抗量子：Ed25519 + ML-DSA(Dilithium) 混合签名（ML-DSA 接口预留，未实现）
+- 手续费最低 0.01 MK，90% 给出块验证者、10% 销毁
+- 抗量子：Ed25519 + ML-DSA(Dilithium) 混合签名（**ML-DSA 仅接口预留，未实现**）
 
-## 目录
-- `cmd/mapkd/` 节点入口（init 生成创世 / run 出块）
-- `x/mk/types/` 定版参数；`x/mk/keeper/` 发行、手续费分账、验证者注册
-- `chain/` 模拟链核心（账户、预挖、转账、出块）
-- `crypto/` 混合签名接口（Ed25519 已实现，ML-DSA TODO）
-- `scripts/` 初始化与启动脚本；`config/genesis.json` 创世配置
-
-## 运行（需 Go 1.23+）
-```bash
-./scripts/init-testnet.sh        # 生成创世配置
-./scripts/start-node.sh 5        # 2 秒/块出 5 个块
-./scripts/start-node.sh 10 fast  # 快速演示
-go test ./...                    # 单元测试
+## 架构
+```
+cmd/mapkd/        CLI：init-testnet / keygen / node / send / status / balance / run(旧模拟)
+node/             多节点核心
+  types.go        密钥与地址、创世、交易/区块/投票结构与签名校验
+  state.go        状态（余额/nonce/发行/销毁）、区块应用、blocks.jsonl 持久化与重放
+  node.go         TCP P2P（hello/提议/投票/确认/交易 gossip、区块同步）、
+                  共识循环（轮流提议 + 超时换轮）、mempool、HTTP API
+x/mk/types/       定版经济参数
+x/mk/keeper/      发行曲线、手续费分账、验证者注册规则
+chain/            旧单机模拟核心（保留兼容，mapkd run）
+crypto/           混合签名接口（Ed25519 已实现，ML-DSA TODO）
+scripts/          init-testnet.sh / run-4nodes.sh / start-node.sh(旧模拟)
+docs/             实测记录
 ```
 
-## 还差什么（真公链）
-1. 真共识与网络层：Cosmos SDK + CometBFT（或自研 PoH+Tower BFT），多节点 P2P
-2. 抗量子签名实现：接入 ML-DSA（circl/liboqs），账户与共识双签
-3. EVM 兼容层、钱包、区块浏览器、RPC 服务
-4. 服务器部署：测试网至少 4 台节点（验证者×2、种子、RPC/浏览器）
-5. 安全审计（主网前）、验证者招募、合规咨询
+共识（简化 BFT）：
+- 每高度由一名验证者提议（按地址排序轮转）；提议者掉线超过 2 个出块间隔，
+  自动进入下一轮换人提议。
+- 验证者校验区块（提议者、奖励、交易签名/余额/nonce、状态转换）后投票；
+  收到 **2/3 以上**（votes×3 > 总数×2）投票才确认区块并落盘。
+  4 验证者时需 3 票：单节点掉线链继续，2 节点掉线链暂停（安全优先）。
+- 节点连接时互报高度，落后方自动向对端同步缺失区块；重启后从本地
+  `blocks.jsonl` 重放恢复状态，再从 peers 追平。
+- 状态在各节点由同一创世 + 同一已确认区块序列确定性得出。
+
+技术取舍：当前用 Go 标准库实现（无第三方依赖），未用 Cosmos SDK——其依赖树
+过重、当前环境拉取与编译成本高。经济参数与 keeper 逻辑保持独立，后续迁
+Cosmos SDK + CometBFT 时可搬入；但共识/P2P 层届时会被 CometBFT 替换。
+
+## 本地 4 节点运行（需 Go 1.23+）
+```bash
+./scripts/run-4nodes.sh            # 一键起 4 个验证者进程，2 秒/块，Ctrl+C 停止
+# 另开终端：
+./bin/mapkd status  --node http://127.0.0.1:27656
+./bin/mapkd keygen  --name alice --out testnet-data/keys/alice.json
+./bin/mapkd send    --key testnet-data/keys/team.json --to <alice地址> \
+                    --amount-mk 3 --fee-mk 0.01 --node http://127.0.0.1:27657
+./bin/mapkd balance --address <alice地址> --node http://127.0.0.1:27659
+```
+端口：P2P 26656–26659，HTTP API 27656–27659。数据与日志在 `testnet-data/`
+（已 gitignore）。再次运行复用已有创世与数据，高度不回退；想重开一条新链
+删掉 `testnet-data/` 即可。
+
+单节点手动启动：
+```bash
+./bin/mapkd init-testnet --out testnet-data --validators 4
+./bin/mapkd node --genesis testnet-data/genesis.json \
+  --key testnet-data/keys/val1.json --listen 0.0.0.0:26656 \
+  --peers 127.0.0.1:26657,127.0.0.1:26658,127.0.0.1:26659 \
+  --data testnet-data/val1 --api 127.0.0.1:27656
+```
+
+HTTP API：`GET /status`、`GET /account?address=`、`GET /block?height=`、
+`POST /tx`（提交已签名交易 JSON）。
+
+测试：
+```bash
+go build ./... && go vet ./... && go test ./...
+```
+含 4 节点集成测试（出块、转账到账、杀节点重启同步）。
+
+## 部署到 4 台 VPS
+1. 每台装 Go 1.23+，拉取本仓库 `mk-chain-testnet/`，`go build -o bin/mapkd ./cmd/mapkd`。
+2. 在一台机器上 `init-testnet --validators 4` 生成创世与密钥；把 `genesis.json`
+   分发到 4 台，**每台只放自己的 `valN.json` 密钥**（权限 600，勿外传）。
+3. 防火墙：每台放行 P2P 端口 `26656/tcp`（仅对其他 3 台 IP 放行更佳）；
+   API 端口 `27656` 默认只绑 127.0.0.1，不要对公网开放（无鉴权）。
+4. 每台启动（把 peers 换成其他 3 台的公网 IP）：
+```bash
+./bin/mapkd node --genesis genesis.json --key val1.json \
+  --listen 0.0.0.0:26656 \
+  --peers <IP2>:26656,<IP3>:26656,<IP4>:26656 \
+  --data data/val1 --api 127.0.0.1:27656
+```
+5. 用 systemd 或 tmux/nohup 常驻；监控 `GET /status` 的 height 是否持续增长、
+   4 台 last_hash 是否一致。单台掉线可直接重启同命令，会自动同步追平。
+6. 配置建议：2 核 2G 起步可跑测试网；正式验证者建议 4 核 4G+、SSD、独立机房分散部署。
+
+## 实测记录
+2026-12-26 本机 4 进程实测（2 秒/块）：连续出块至高度 6（约 13 秒）、
+team→alice 签名转账 3 MK 在 4 节点余额一致、杀 val4 后其余 3 节点高度
+9→13 继续增长、重启 val4 后同步至高度 16 且 last_hash 与 val1 一致。
+完整输出见 `docs/verification-2026-12-26.log`。
+
+## 与主网的差距（诚实清单）
+1. **未经安全审计**；共识为简化 BFT（单轮投票、无完整 view-change/锁定规则
+   证明），拜占庭容错未经形式化验证与对抗测试。
+2. **ML-DSA 抗量子签名未实现**，当前只有 Ed25519。
+3. **无 EVM 兼容层**、无智能合约；无钱包 App、区块浏览器、公开 RPC 网关。
+4. 验证者集在创世固定：无质押/解质押/罚没（slashing）交易，无验证者动态进出。
+5. P2P 无加密与节点身份认证（明文 TCP），无 peer 发现（靠静态 peers 列表），
+   无抗 DoS 限流；API 无鉴权。
+6. 无状态修剪/快照同步，长链全量重放启动；无链上治理与升级机制。
+7. 主网前还需：公开测试网长期运行、验证者招募与创世仪式、审计、合规咨询、
+   密钥管理（HSM/离线签名）与监控告警体系。

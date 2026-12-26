@@ -1,0 +1,74 @@
+=== 1) 初始化创世（4 验证者） ===
+验证者 val1 地址 mapk1d41cc4464f0fd6763fa87c3aea86c21a3de476c5 质押 12000 MK
+验证者 val2 地址 mapk14526343719857e11d8f54b585d7a486d7f935667 质押 12000 MK
+验证者 val3 地址 mapk132b563283588f85a9d347683b87c93592c434ca9 质押 12000 MK
+验证者 val4 地址 mapk1eec88d4790755b9159da022436f824026aa44e63 质押 12000 MK
+预挖 team 地址 mapk18cd37ceda22f1124dd738070fd4cc87f65984f10 金额 5000000 MK
+预挖 airdrop 地址 mapk1517cca9dfa7416e8e81687d22e44887a286ba706 金额 2500000 MK
+预挖 liquidity 地址 mapk14f8820fd36f450838d83d1cc1f1bbe969823d092 金额 2500000 MK
+创世文件: /tmp/mkverify/testnet-data/genesis.json
+密钥目录: /tmp/mkverify/testnet-data/keys （测试网密钥，勿用于主网资产）
+=== 2) 启动 4 个节点进程（2 秒/块） ===
+val1 pid=3943 p2p=26656 api=27656
+val2 pid=3944 p2p=26657 api=27657
+val3 pid=3945 p2p=26658 api=27658
+val4 pid=3946 p2p=26659 api=27659
+=== 3) 约 13 秒后各节点状态 ===
+-- val1
+  "height": 6,
+  "node": "val1",
+  "peers": 6,
+-- val2
+  "height": 6,
+  "node": "val2",
+  "peers": 6,
+-- val3
+  "height": 6,
+  "node": "val3",
+  "peers": 6,
+-- val4
+  "height": 6,
+  "node": "val4",
+  "peers": 6,
+-- val1 日志（节选）
+[val1] 2026/12/26 15:38:05.995790 确认区块 height=1 proposer=val2 txs=0 votes=3/4 hash=4f4f655683ad
+[val1] 2026/12/26 15:38:08.092562 提议区块 height=2 round=0 txs=0 hash=34e8be8f7277
+[val1] 2026/12/26 15:38:08.094203 确认区块 height=2 proposer=val1 txs=0 votes=3/4 hash=34e8be8f7277
+[val1] 2026/12/26 15:38:10.195841 确认区块 height=3 proposer=val4 txs=0 votes=3/4 hash=ad81570e04c9
+[val1] 2026/12/26 15:38:12.295925 确认区块 height=4 proposer=val3 txs=0 votes=3/4 hash=46a361f7e885
+[val1] 2026/12/26 15:38:14.392942 确认区块 height=5 proposer=val2 txs=0 votes=3/4 hash=7f587b2f9b3f
+[val1] 2026/12/26 15:38:16.491610 提议区块 height=6 round=0 txs=0 hash=4c2753fdfaa0
+[val1] 2026/12/26 15:38:16.493152 确认区块 height=6 proposer=val1 txs=0 votes=3/4 hash=4c2753fdfaa0
+=== 4) 签名转账 team -> alice 3 MK（手续费 0.01 MK） ===
+账户 alice 地址 mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 密钥已保存 /tmp/mkverify/testnet-data/keys/alice.json
+交易已提交 tx_id=1738f952028058062859cba56d1923430cf77271a3fec3608daf5b7367c9b97f from=mapk18cd37ceda22f1124dd738070fd4cc87f65984f10 to=mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 amount=3 MK fee=0.01 MK nonce=0
+节点响应: {"status":"in mempool","tx_id":"1738f952028058062859cba56d1923430cf77271a3fec3608daf5b7367c9b97f"}
+-- alice 在 4 个节点上的余额（应一致 3 MK）
+val1: 地址 mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 余额 3.000000 MK (3000000 umk) nonce=0
+val2: 地址 mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 余额 3.000000 MK (3000000 umk) nonce=0
+val3: 地址 mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 余额 3.000000 MK (3000000 umk) nonce=0
+val4: 地址 mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 余额 3.000000 MK (3000000 umk) nonce=0
+-- team 余额（5000000 - 3 - 0.01）
+地址 mapk18cd37ceda22f1124dd738070fd4cc87f65984f10 余额 4999996.990000 MK (4999996990000 umk) nonce=1
+=== 5) 杀掉 val4，其余 3 节点继续出块 ===
+杀 val4 时 val1 高度=9，等待 11 秒...
+11 秒后 val1 高度=13（val4 离线期间链继续增长）
+=== 6) 重启 val4（同一数据目录），观察同步追上 ===
+val4 pid=4116 p2p=26659 api=27659
+-- val1
+  "height": 16,
+  "last_hash": "6990c10ca6a8d8dd0aef0f253c4f29b7017ec7056b21a415e2853c63ddc0d13f",
+  "node": "val1",
+-- val4
+  "height": 16,
+  "last_hash": "6990c10ca6a8d8dd0aef0f253c4f29b7017ec7056b21a415e2853c63ddc0d13f",
+  "node": "val4",
+重启后 val4 上 alice 余额: 地址 mapk1e23a7c8389b2d860c99d75761bf0626ab28008a3 余额 3.000000 MK (3000000 umk) nonce=0
+-- val4 日志尾部
+[val4] 2026/12/26 15:38:34.146541 确认区块 height=13 proposer=val2 txs=0 votes=3/4 hash=5339269f3630
+[val4] 2026/12/26 15:38:35.095421 确认区块 height=14 proposer=val1 txs=0 votes=3/4 hash=8570b2d687e8
+[val4] 2026/12/26 15:38:37.145482 提议区块 height=15 round=0 txs=0 hash=e49352b13de6
+[val4] 2026/12/26 15:38:37.147136 确认区块 height=15 proposer=val4 txs=0 votes=3/4 hash=e49352b13de6
+[val4] 2026/12/26 15:38:39.194372 确认区块 height=16 proposer=val3 txs=0 votes=3/4 hash=6990c10ca6a8
+=== 7) 停止全部节点 ===
+已停止
