@@ -865,10 +865,21 @@ func (n *Node) addToMempool(tx *Tx) error {
 		return errors.New("nonce too low (already executed)")
 	}
 	need := tx.FeeUMK
-	if tx.Kind() != TxUnstake {
+	switch tx.Kind() {
+	case TxTransfer, TxStake, TxDelegate:
 		need += tx.AmountUMK
 	}
-	if n.state.Balances[tx.From] < need {
+	// claim/unstake/unjail/set_commission 手续费可从可领取收益扣
+	available := n.state.Balances[tx.From]
+	switch tx.Kind() {
+	case TxClaim:
+		available += n.state.ClaimableReward(tx.From, tx.To)
+	case TxUnstake, TxUnjail, TxSetCommission:
+		if st, ok := n.state.Stakes[tx.From]; ok {
+			available += st.RewardUMK
+		}
+	}
+	if available < need {
 		return errors.New("insufficient balance")
 	}
 	if tx.Kind() == TxStake {

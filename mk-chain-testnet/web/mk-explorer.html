@@ -105,7 +105,7 @@
     <h2>验证者</h2>
     <div style="overflow-x:auto">
     <table>
-      <thead><tr><th>名称</th><th>地址</th><th>质押</th><th>余额</th><th>状态</th></tr></thead>
+      <thead><tr><th>名称</th><th>地址</th><th>自质押</th><th>委托总额</th><th>总权重</th><th>委托人数</th><th>佣金</th><th>余额</th><th>状态</th></tr></thead>
       <tbody id="valRows"><tr><td colspan="4">加载中…</td></tr></tbody>
     </table>
     </div>
@@ -168,7 +168,12 @@ async function refresh() {
     const row = v => `
       <tr><td>${esc(v.name || '-')}</td>
           <td class="mono" title="${esc(v.address)}">${short(v.address,10)}</td>
-          <td>${esc(v.stake_mk)} MK</td><td>${esc(v.balance_mk)} MK</td>
+          <td>${esc(v.stake_mk)} MK</td>
+          <td>${esc(v.delegated_total_mk || '0')} MK</td>
+          <td>${esc(v.total_weight_mk || v.stake_mk)} MK</td>
+          <td>${v.delegator_count || 0}</td>
+          <td>${((v.commission_bps ?? 1000) / 100)}%${v.commission_effective_height ? '（→' + (v.pending_commission_bps / 100) + '% @' + v.commission_effective_height + '）' : ''}</td>
+          <td>${esc(v.balance_mk)} MK</td>
           <td>${statusTxt[v.status] || esc(v.status || '')}${v.jail_end_height ? '（至高度 ' + v.jail_end_height + '）' : ''}${v.unbond_end_height ? '（至高度 ' + v.unbond_end_height + '）' : ''}${v.tombstoned ? ' · 已除名' : ''}${v.total_slashed_mk && v.total_slashed_mk !== '0' ? ' · 已罚没 ' + esc(v.total_slashed_mk) + ' MK' : ''}</td></tr>`;
     $('valRows').innerHTML =
       vals.validators.map(row).join('') +
@@ -178,7 +183,7 @@ async function refresh() {
     const pending = (vals.pending_valsets || []).map(p =>
       `高度 ${p.effective_height} 起验证者变为 ${p.validators} 名`).join('；');
     $('quorumHint').textContent =
-      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 105}，门槛 ${vals.min_stake_mk || '12000'} MK），` +
+      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 105}，自质押门槛 ${vals.min_stake_mk || '12000'} MK，按总权重=自质押+委托排序），全网委托总额 ${vals.total_delegated_mk || '0'} MK，` +
       `区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。` +
       `集变更延迟 ${vals.valset_delay_blocks || 10} 块生效，解绑期 ${vals.unbonding_blocks || 302400} 块。` +
       (vals.slashing ? `双签罚没质押 ${(vals.slashing.double_sign_bps||500)/100}%，累计罚没 ${esc(vals.total_slashed_mk || '0')} MK；离线窗口 ${vals.slashing.downtime_window_blocks} 块错过 >${(vals.slashing.downtime_miss_threshold_bps||5000)/100}% 监禁 ${vals.slashing.jail_blocks} 块。` : '') +
@@ -232,7 +237,13 @@ $('doSearch').addEventListener('click', async () => {
     $('searchResult').innerHTML =
       `<b>地址</b><span class="mono">${esc(a.address)}</span><br>` +
       `<b>余额</b>${esc(a.balance_mk)} MK（${a.balance_umk} umk）<br>` +
-      `<b>nonce</b>${a.nonce}（已发交易数）`;
+      `<b>nonce</b>${a.nonce}（已发交易数）<br>` +
+      `<b>质押</b>${esc(a.stake_mk || '0')} MK（${esc(a.validator_status || 'none')}）` +
+      (a.commission_bps !== undefined ? ' · 佣金 ' + (a.commission_bps / 100) + '%' : '') + '<br>' +
+      `<b>委托</b>共 ${esc(a.total_delegated_mk || '0')} MK` +
+      ((a.delegations || []).map(d => '；' + esc(d.validator_name || d.validator.slice(0, 12)) +
+        ' ' + esc(d.amount_mk) + ' MK（可领取 ' + esc(d.reward_mk) + '）').join('')) + '<br>' +
+      `<b>可领取收益</b>${esc(a.claimable_reward_mk || '0')} MK`;
   } catch (e) { showErr('查询失败：' + e.message); }
 });
 

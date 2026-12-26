@@ -1,0 +1,46 @@
+=== 委托质押实测 2026-12-26 16:37:21 UTC ===
+参数: 4验证者, 500ms/块, 解绑20块, 集延迟3块, 佣金延迟5块, 默认佣金10%
+val1 pid=3766 p2p=26756 api=27756
+val2 pid=3767 p2p=26757 api=27757
+val3 pid=3768 p2p=26758 api=27758
+val4 pid=3769 p2p=26759 api=27759
+val1 mapk19ed26c4bdc7864401b32abc061ad1a99eb921617
+alice mapk118101bd5c8414803de824e9d7b6d0a4d0cd74203
+OK: 4 nodes producing blocks
+$ mapkd send --key /tmp/mkdel/keys/team.json --to mapk118101bd5c8414803de824e9d7b6d0a4d0cd74203 --amount-mk 2000 --node http://127.0.0.1:27756
+交易已提交 tx_id=a86c53f4c286d529baef70539ede4dd36f67928caeb6118b18a44b504ccd0eed from=mapk148b219c17b2b4ebbe21ca808dc3f5dbab79c2262 to=mapk118101bd5c8414803de824e9d7b6d0a4d0cd74203 amount=2000 MK fee=0.01 MK nonce=0
+节点响应: {"status":"in mempool","tx_id":"a86c53f4c286d529baef70539ede4dd36f67928caeb6118b18a44b504ccd0eed"}
+OK: alice funded 2000 MK
+$ mapkd delegate --key /tmp/mkdel/keys/alice.json --validator mapk19ed26c4bdc7864401b32abc061ad1a99eb921617 --amount-mk 1000 --node http://127.0.0.1:27756
+委托交易已提交 tx_id=c16029a3d91a678b98eb2dac6cbab40502bcbded60504597ae359f41ff9c0e85 from=mapk118101bd5c8414803de824e9d7b6d0a4d0cd74203 validator=mapk19ed26c4bdc7864401b32abc061ad1a99eb921617 amount=1000 MK fee=0.01 MK nonce=0
+提示: 收益按验证者佣金扣除后按份额分配，记为可领取收益（claim 领取）；验证者双签被罚时委托同比例共担
+节点响应: {"status":"in mempool","tx_id":"c16029a3d91a678b98eb2dac6cbab40502bcbded60504597ae359f41ff9c0e85"}
+OK: alice delegated 1000 MK to val1
+baseline height=5 claimable=0 umk
+OK: run to height 29
+val1 proposed blocks (height,income_umk,alice_share_umk): [(7, 5000000, 346153), (11, 5000000, 346153), (15, 5000000, 346153), (19, 5000000, 346153), (23, 5000000, 346153), (27, 5000000, 346153)]
+claimable delta=2076918 expected=2076918
+REWARD FORMULA MATCH
+$ mapkd claim --key /tmp/mkdel/keys/alice.json --node http://127.0.0.1:27756
+领取收益交易已提交 tx_id=9db4eef2165826c24aa07c0fc880442b90475149c68092d3ebffa46d233c3a57 from=mapk118101bd5c8414803de824e9d7b6d0a4d0cd74203 validator= fee=0.01 MK nonce=1
+节点响应: {"status":"in mempool","tx_id":"9db4eef2165826c24aa07c0fc880442b90475149c68092d3ebffa46d233c3a57"}
+OK: claim credited
+claim: balance 999990000 -> 1002056918 (claimable was 2076918, fee 10000)
+$ mapkd undelegate --key /tmp/mkdel/keys/alice.json --validator mapk19ed26c4bdc7864401b32abc061ad1a99eb921617 --amount-mk 400 --node http://127.0.0.1:27756
+取消委托交易已提交 tx_id=1826706d6f107e4c2042c8dcfff38a5e32b769ada1fe8afb02e60b78dc499715 from=mapk118101bd5c8414803de824e9d7b6d0a4d0cd74203 validator=mapk19ed26c4bdc7864401b32abc061ad1a99eb921617 amount=400 MK fee=0.01 MK nonce=2
+提示: 进入解绑期（默认7天），期间无收益，期满回到可用余额；已累积收益可随时 claim
+节点响应: {"status":"in mempool","tx_id":"1826706d6f107e4c2042c8dcfff38a5e32b769ada1fe8afb02e60b78dc499715"}
+OK: undelegated 400 MK, 600 remains
+OK: unbonding 400 MK returned
+unbonding returned: balance 1002046918 -> 1402046918
+sending conflicting vote for val1 at height 51
+$ mapkd send-vote --key /tmp/mkdel/keys/val1.json --peer 127.0.0.1:26757 --height 51 --hash 0000000000000000000000000000000000000000000000000000000000000000
+投票已发送 voter=mapk19ed26c4bdc7864401b32abc061ad1a99eb921617 height=51 hash=0000000000000000000000000000000000000000000000000000000000000000 -> 127.0.0.1:26757
+OK: delegator slashed 30 MK (5% of remaining 600)
+alice account after slash: {"balance_mk": "1402.046918", "claimable_reward_mk": "1.286096", "delegations": [{"validator": "mapk19ed26c4bdc7864401b32abc061ad1a99eb921617", "validator_name": "val1", "amount_umk": 0, "amount_mk": "0", "reward_umk": 1286096, "reward_mk": "1.286096", "total_slashed_umk": 30000000, "commission_bps": 1000}], "total_delegated_mk": "0", "unbonding_delegations": [{"validator": "mapk19ed26c4bdc7864401b32abc061ad1a99eb921617", "amount_umk": 570000000, "amount_mk": "570", "end_height": 72}]}
+tombstoned: ['mapk19ed26c4bdc7864401b32abc061ad1a99eb921617'] total_slashed_mk: 630
+chain continues after slash: height 52 -> 57
+ALL LIVE CHECKS PASSED
+verify exit=0
+
+钱包 JS 签名互验: delegate/undelegate/claim/set_commission 四类交易由钱包页面内嵌 JS 双签, Go 节点 VerifyBasic 全部通过

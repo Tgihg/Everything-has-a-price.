@@ -146,7 +146,9 @@ type GenesisValidator struct {
 	Address     string `json:"address"`
 	PubKeyHex   string `json:"pubkey_hex"`       // Ed25519 公钥
 	MLDSAPubHex string `json:"mldsa_pubkey_hex"` // ML-DSA-44 公钥
-	StakeUMK    int64  `json:"stake_umk"`
+	StakeUMK    int64  `json:"stake_umk"`        // 自质押
+	// TotalWeightUMK 总权重 = 自质押 + 委托总额（活跃集排序依据；创世为自质押）
+	TotalWeightUMK int64 `json:"total_weight_umk,omitempty"`
 }
 
 type Genesis struct {
@@ -169,6 +171,15 @@ type Genesis struct {
 	DowntimeMissThresholdBps int64 `json:"downtime_miss_threshold_bps,omitempty"`
 	// JailBlocks 离线监禁时长（块数），默认 43200 = 1 天（2 秒/块）
 	JailBlocks int64 `json:"jail_blocks,omitempty"`
+	// ---- 委托质押参数（2026-12-27 新增，0 = 默认值）----
+	// MinDelegationUMK 最低委托额（umk），默认 1 MK
+	MinDelegationUMK int64 `json:"min_delegation_umk,omitempty"`
+	// DefaultCommissionBps 验证者默认佣金（基点），默认 1000 = 10%
+	DefaultCommissionBps int64 `json:"default_commission_bps,omitempty"`
+	// MaxCommissionBps 佣金上限（基点），默认 5000 = 50%
+	MaxCommissionBps int64 `json:"max_commission_bps,omitempty"`
+	// CommissionDelayBlocks 佣金变更延迟生效块数，默认 100（防钓鱼式突然涨佣金）
+	CommissionDelayBlocks int64 `json:"commission_delay_blocks,omitempty"`
 }
 
 const (
@@ -180,6 +191,11 @@ const (
 	DefaultDowntimeWindowBlocks     = 1000  // 滑动窗口 1000 块
 	DefaultDowntimeMissThresholdBps = 5000  // 错过 >50%
 	DefaultJailBlocks               = 43200 // 1 天
+
+	DefaultMinDelegationUMK      = 1_000_000 // 最低委托 1 MK
+	DefaultCommissionBps         = 1000      // 默认佣金 10%
+	DefaultMaxCommissionBps      = 5000      // 佣金上限 50%
+	DefaultCommissionDelayBlocks = 100       // 佣金变更延迟 100 块生效
 )
 
 func (g *Genesis) SlashDoubleSignRate() int64 {
@@ -217,6 +233,34 @@ func (g *Genesis) JailPeriod() int64 {
 	return DefaultJailBlocks
 }
 
+func (g *Genesis) MinDelegation() int64 {
+	if g.MinDelegationUMK > 0 {
+		return g.MinDelegationUMK
+	}
+	return DefaultMinDelegationUMK
+}
+
+func (g *Genesis) DefaultCommission() int64 {
+	if g.DefaultCommissionBps > 0 {
+		return g.DefaultCommissionBps
+	}
+	return DefaultCommissionBps
+}
+
+func (g *Genesis) MaxCommission() int64 {
+	if g.MaxCommissionBps > 0 {
+		return g.MaxCommissionBps
+	}
+	return DefaultMaxCommissionBps
+}
+
+func (g *Genesis) CommissionDelay() int64 {
+	if g.CommissionDelayBlocks > 0 {
+		return g.CommissionDelayBlocks
+	}
+	return DefaultCommissionDelayBlocks
+}
+
 func (g *Genesis) UnbondingPeriod() int64 {
 	if g.UnbondingBlocks > 0 {
 		return g.UnbondingBlocks
@@ -237,6 +281,11 @@ func (g *Genesis) Validate() error {
 	}
 	if g.UnbondingBlocks < 0 || g.ValSetDelayBlocks < 0 {
 		return errors.New("unbonding_blocks / valset_delay_blocks must be >= 0")
+	}
+	if g.MinDelegationUMK < 0 || g.DefaultCommissionBps < 0 || g.DefaultCommissionBps > 10000 ||
+		g.MaxCommissionBps < 0 || g.MaxCommissionBps > 10000 || g.CommissionDelayBlocks < 0 ||
+		(g.MaxCommissionBps > 0 && g.DefaultCommissionBps > g.MaxCommissionBps) {
+		return errors.New("delegation params out of range (commission bps 0..10000, default <= max)")
 	}
 	if g.SlashDoubleSignBps < 0 || g.SlashDoubleSignBps > 10000 ||
 		g.SlashReporterRewardBps < 0 || g.SlashReporterRewardBps > 10000 ||
@@ -339,11 +388,15 @@ func (g *Genesis) Save(path string) error {
 // 交易类型：transfer 转账（空字符串兼容旧链数据）、stake 质押、unstake 退出解绑、
 // evidence 双签证据举报（免手续费）、unjail 监禁期满申请回归
 const (
-	TxTransfer = "transfer"
-	TxStake    = "stake"
-	TxUnstake  = "unstake"
-	TxEvidence = "evidence"
-	TxUnjail   = "unjail"
+	TxTransfer      = "transfer"
+	TxStake         = "stake"
+	TxUnstake       = "unstake"
+	TxEvidence      = "evidence"
+	TxUnjail        = "unjail"
+	TxDelegate      = "delegate"       // 委托给验证者（To=验证者地址）
+	TxUndelegate    = "undelegate"     // 取消委托进入解绑期（To=验证者地址）
+	TxClaim         = "claim"          // 领取收益（To=验证者地址，空=全部领取）
+	TxSetCommission = "set_commission" // 验证者调整佣金（CommissionBps，延迟生效）
 )
 
 // DoubleSignEvidence 双签证据：同一验证者在同一高度对两个不同区块哈希的
@@ -425,11 +478,12 @@ type Tx struct {
 	AmountUMK      int64               `json:"amount_umk"`
 	FeeUMK         int64               `json:"fee_umk"`
 	Nonce          int64               `json:"nonce"`
-	Evidence       *DoubleSignEvidence `json:"evidence,omitempty"` // evidence 交易携带的双签证据
-	PubKeyHex      string              `json:"pubkey_hex"`         // Ed25519 公钥
-	SigHex         string              `json:"sig_hex"`            // Ed25519 签名
-	MLDSAPubKeyHex string              `json:"mldsa_pubkey_hex"`   // ML-DSA-44 公钥
-	MLDSASigHex    string              `json:"mldsa_sig_hex"`      // ML-DSA-44 签名
+	Evidence       *DoubleSignEvidence `json:"evidence,omitempty"`       // evidence 交易携带的双签证据
+	CommissionBps  int64               `json:"commission_bps,omitempty"` // set_commission 的新佣金（基点）
+	PubKeyHex      string              `json:"pubkey_hex"`               // Ed25519 公钥
+	SigHex         string              `json:"sig_hex"`                  // Ed25519 签名
+	MLDSAPubKeyHex string              `json:"mldsa_pubkey_hex"`         // ML-DSA-44 公钥
+	MLDSASigHex    string              `json:"mldsa_sig_hex"`            // ML-DSA-44 签名
 }
 
 func (tx *Tx) Kind() string {
@@ -450,6 +504,18 @@ func (tx *Tx) SignBytes() []byte {
 	case TxUnjail:
 		return []byte(fmt.Sprintf("%s|v2|unjail|%s|%d|%d",
 			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
+	case TxDelegate:
+		return []byte(fmt.Sprintf("%s|v2|delegate|%s|%s|%d|%d|%d",
+			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+	case TxUndelegate:
+		return []byte(fmt.Sprintf("%s|v2|undelegate|%s|%s|%d|%d|%d",
+			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+	case TxClaim:
+		return []byte(fmt.Sprintf("%s|v2|claim|%s|%s|%d|%d",
+			types.ChainID, tx.From, tx.To, tx.FeeUMK, tx.Nonce))
+	case TxSetCommission:
+		return []byte(fmt.Sprintf("%s|v2|set_commission|%s|%d|%d|%d",
+			types.ChainID, tx.From, tx.CommissionBps, tx.FeeUMK, tx.Nonce))
 	case TxEvidence:
 		evHash := ""
 		if tx.Evidence != nil {
@@ -508,6 +574,31 @@ func SignUnjailTx(key *KeyFile, feeUMK, nonce int64) (*Tx, error) {
 	return signTxWith(key, tx)
 }
 
+// SignDelegateTx 构造委托交易：把 amountUMK 委托给验证者 validator（最低 1 MK）
+func SignDelegateTx(key *KeyFile, validator string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxDelegate, From: key.Address, To: validator, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
+}
+
+// SignUndelegateTx 构造取消委托交易：amountUMK 进入解绑期，期满回到可用余额
+func SignUndelegateTx(key *KeyFile, validator string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxUndelegate, From: key.Address, To: validator, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
+}
+
+// SignClaimTx 构造领取收益交易：validator 为空领取全部（自有+各委托），
+// 否则只领取该验证者处的收益（自己是验证者时含佣金与自质押份额）
+func SignClaimTx(key *KeyFile, validator string, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxClaim, From: key.Address, To: validator, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
+}
+
+// SignSetCommissionTx 构造佣金调整交易（延迟生效，范围 0..50%）
+func SignSetCommissionTx(key *KeyFile, commissionBps, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxSetCommission, From: key.Address, CommissionBps: commissionBps, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
+}
+
 // SignEvidenceTx 构造双签证据举报交易。免手续费（fee 可为 0）：防滥用靠
 // 证据本身必须验签通过且同一高度只罚一次，伪造证据进不了 mempool。
 // 举报人得罚没额的 10% 奖励（自己举报自己也照常）。
@@ -536,6 +627,27 @@ func (tx *Tx) VerifyBasic() error {
 	case TxUnstake, TxUnjail:
 		if tx.AmountUMK != 0 {
 			return errors.New("unstake/unjail amount must be 0")
+		}
+	case TxDelegate, TxUndelegate:
+		if tx.AmountUMK <= 0 {
+			return errors.New("delegate/undelegate amount must be > 0")
+		}
+		if tx.To == "" {
+			return errors.New("bad validator address")
+		}
+		if tx.To == tx.From {
+			return errors.New("cannot delegate to self (use stake instead)")
+		}
+	case TxClaim:
+		if tx.AmountUMK != 0 {
+			return errors.New("claim amount must be 0")
+		}
+	case TxSetCommission:
+		if tx.AmountUMK != 0 {
+			return errors.New("set_commission amount must be 0")
+		}
+		if tx.CommissionBps < 0 || tx.CommissionBps > 10000 {
+			return errors.New("commission bps out of range 0..10000")
 		}
 	case TxEvidence:
 		if tx.AmountUMK != 0 {

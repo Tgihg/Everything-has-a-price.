@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"sort"
@@ -26,6 +27,27 @@ type StakeInfo struct {
 	TotalSlashedUMK int64  `json:"total_slashed_umk,omitempty"` // 累计被罚没额
 	SignedBlocks    int64  `json:"signed_blocks,omitempty"`     // 累计投票块数（离线记账）
 	MissedBlocks    int64  `json:"missed_blocks,omitempty"`     // 累计错过投票块数
+	// ---- 委托质押 ----
+	CommissionBps             int64 `json:"commission_bps"`                        // 当前佣金（基点，默认 1000=10%）
+	PendingCommissionBps      int64 `json:"pending_commission_bps,omitempty"`      // 待生效佣金
+	CommissionEffectiveHeight int64 `json:"commission_effective_height,omitempty"` // 待生效佣金生效高度
+	RewardUMK                 int64 `json:"reward_umk,omitempty"`                  // 验证者可领取收益（佣金+自质押份额）
+}
+
+// Delegation 一名委托人对某验证者的委托。AmountUMK 为生效委托额（计入权重、
+// 参与收益分配与罚没共担）；RewardUMK 为可领取收益（claim 领取）。
+type Delegation struct {
+	AmountUMK       int64 `json:"amount_umk"`
+	RewardUMK       int64 `json:"reward_umk,omitempty"`
+	TotalSlashedUMK int64 `json:"total_slashed_umk,omitempty"`
+}
+
+// UnbondingDelegation 取消委托/验证者退出后进入解绑期的委托额，
+// 期满回到委托人可用余额；解绑期内无收益、不计权重。
+type UnbondingDelegation struct {
+	Validator string `json:"validator"`
+	AmountUMK int64  `json:"amount_umk"`
+	EndHeight int64  `json:"end_height"`
 }
 
 // PendingValSet 已排期、延迟生效的验证者集快照
@@ -59,6 +81,16 @@ type State struct {
 	Tombstoned               map[string]bool   `json:"tombstoned,omitempty"`        // 双签除名：永久不得再质押成为验证者
 	VoteWindow               map[string][]bool `json:"vote_window,omitempty"`       // 每验证者最近窗口投票记录（true=已投票）
 	DowntimeStarted          bool              `json:"downtime_started,omitempty"`  // 已见新版区块投票名单后，旧版 nil 名单不再接受
+	// ---- 委托质押状态 ----
+	MinDelegationUMK      int64                             `json:"min_delegation_umk"`
+	DefaultCommissionBps  int64                             `json:"default_commission_bps"`
+	MaxCommissionBps      int64                             `json:"max_commission_bps"`
+	CommissionDelayBlocks int64                             `json:"commission_delay_blocks"`
+	Delegations           map[string]map[string]*Delegation `json:"delegations,omitempty"`           // 验证者 -> 委托人 -> 委托
+	UnbondingDelegations  map[string][]UnbondingDelegation  `json:"unbonding_delegations,omitempty"` // 委托人 -> 解绑中委托
+	TotalDelegatedUMK     int64                             `json:"total_delegated_umk,omitempty"`   // 生效委托总额
+	// blockIncome 本块累计手续费验证者分成（与出块奖励一起在块末分配），不落盘
+	blockIncome int64
 }
 
 func GenesisState(g *Genesis) *State {
@@ -66,7 +98,7 @@ func GenesisState(g *Genesis) *State {
 		Height: 0, LastHash: "genesis",
 		Balances: map[string]int64{}, Nonces: map[string]int64{},
 		Stakes:                   map[string]*StakeInfo{},
-		GenesisSet:               g.SortedValidators(),
+		GenesisSet:               genesisSetWithWeight(g),
 		UnbondingBlocks:          g.UnbondingPeriod(),
 		ValSetDelayBlocks:        g.ValSetDelay(),
 		SlashDoubleSignBps:       g.SlashDoubleSignRate(),
@@ -77,6 +109,12 @@ func GenesisState(g *Genesis) *State {
 		SlashedEvidence:          map[string]bool{},
 		Tombstoned:               map[string]bool{},
 		VoteWindow:               map[string][]bool{},
+		MinDelegationUMK:         g.MinDelegation(),
+		DefaultCommissionBps:     g.DefaultCommission(),
+		MaxCommissionBps:         g.MaxCommission(),
+		CommissionDelayBlocks:    g.CommissionDelay(),
+		Delegations:              map[string]map[string]*Delegation{},
+		UnbondingDelegations:     map[string][]UnbondingDelegation{},
 	}
 	for addr, amt := range g.Allocations {
 		s.Balances[addr] += amt
@@ -84,7 +122,7 @@ func GenesisState(g *Genesis) *State {
 	}
 	// 创世验证者质押为创世锁定的币，计入累计发行；退出解绑后回到其可用余额
 	for _, v := range g.Validators {
-		s.Stakes[v.Address] = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, MLDSAPubHex: v.MLDSAPubHex, Name: v.Name}
+		s.Stakes[v.Address] = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, MLDSAPubHex: v.MLDSAPubHex, Name: v.Name, CommissionBps: s.DefaultCommissionBps}
 		s.TotalIssuedUMK += v.StakeUMK
 	}
 	return s
@@ -117,6 +155,19 @@ func (s *State) Clone() *State {
 	for k, v := range s.VoteWindow {
 		c.VoteWindow[k] = append([]bool{}, v...)
 	}
+	c.Delegations = make(map[string]map[string]*Delegation, len(s.Delegations))
+	for val, m := range s.Delegations {
+		cm := make(map[string]*Delegation, len(m))
+		for d, del := range m {
+			cp := *del
+			cm[d] = &cp
+		}
+		c.Delegations[val] = cm
+	}
+	c.UnbondingDelegations = make(map[string][]UnbondingDelegation, len(s.UnbondingDelegations))
+	for d, list := range s.UnbondingDelegations {
+		c.UnbondingDelegations[d] = append([]UnbondingDelegation{}, list...)
+	}
 	c.GenesisSet = append([]GenesisValidator{}, s.GenesisSet...)
 	c.PendingSets = make([]PendingValSet, len(s.PendingSets))
 	for i, p := range s.PendingSets {
@@ -140,24 +191,63 @@ func (s *State) ValidatorSetFor(height int64) []GenesisValidator {
 	return set
 }
 
+// DelegatedTotal 某验证者的生效委托总额
+func (s *State) DelegatedTotal(validator string) int64 {
+	var total int64
+	for _, del := range s.Delegations[validator] {
+		total += del.AmountUMK
+	}
+	return total
+}
+
+// DelegatorCount 某验证者委托人数（委托额 > 0）
+func (s *State) DelegatorCount(validator string) int {
+	n := 0
+	for _, del := range s.Delegations[validator] {
+		if del.AmountUMK > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// TotalWeight 验证者总权重 = 自质押 + 委托总额（活跃集排序依据）
+func (s *State) TotalWeight(validator string) int64 {
+	var self int64
+	if st, ok := s.Stakes[validator]; ok {
+		self = st.AmountUMK
+	}
+	return self + s.DelegatedTotal(validator)
+}
+
+func genesisSetWithWeight(g *Genesis) []GenesisValidator {
+	set := g.SortedValidators()
+	for i := range set {
+		set[i].TotalWeightUMK = set[i].StakeUMK
+	}
+	return set
+}
+
 // CandidateSet 由当前质押状态计算候选活跃集：未解绑、未监禁、未除名、
-// 质押 >= 12000 MK，按质押额降序（同额按地址升序）取前 105；
+// 自质押 >= 12000 MK（防空壳验证者：只有委托、没有自质押不能进集），
+// 按总权重（自质押+委托）降序（同权重按地址升序）取前 105；
 // 返回集按地址排序（轮转用）。
 func (s *State) CandidateSet() []GenesisValidator {
 	type cand struct {
-		addr string
-		st   *StakeInfo
+		addr   string
+		st     *StakeInfo
+		weight int64
 	}
 	var cands []cand
 	for addr, st := range s.Stakes {
 		if st.Unbonding || st.Jailed || s.Tombstoned[addr] || st.AmountUMK < types.ValidatorMinStakeUMK {
 			continue
 		}
-		cands = append(cands, cand{addr, st})
+		cands = append(cands, cand{addr, st, s.TotalWeight(addr)})
 	}
 	sort.Slice(cands, func(i, j int) bool {
-		if cands[i].st.AmountUMK != cands[j].st.AmountUMK {
-			return cands[i].st.AmountUMK > cands[j].st.AmountUMK
+		if cands[i].weight != cands[j].weight {
+			return cands[i].weight > cands[j].weight
 		}
 		return cands[i].addr < cands[j].addr
 	})
@@ -167,7 +257,8 @@ func (s *State) CandidateSet() []GenesisValidator {
 	set := make([]GenesisValidator, 0, len(cands))
 	for _, c := range cands {
 		set = append(set, GenesisValidator{
-			Name: c.st.Name, Address: c.addr, PubKeyHex: c.st.PubKeyHex, MLDSAPubHex: c.st.MLDSAPubHex, StakeUMK: c.st.AmountUMK,
+			Name: c.st.Name, Address: c.addr, PubKeyHex: c.st.PubKeyHex, MLDSAPubHex: c.st.MLDSAPubHex,
+			StakeUMK: c.st.AmountUMK, TotalWeightUMK: c.weight,
 		})
 	}
 	sort.Slice(set, func(i, j int) bool { return set[i].Address < set[j].Address })
@@ -180,7 +271,7 @@ func sameValSet(a, b []GenesisValidator) bool {
 	}
 	// 两集均按地址排序
 	for i := range a {
-		if a[i].Address != b[i].Address || a[i].StakeUMK != b[i].StakeUMK || a[i].PubKeyHex != b[i].PubKeyHex || a[i].MLDSAPubHex != b[i].MLDSAPubHex {
+		if a[i].Address != b[i].Address || a[i].StakeUMK != b[i].StakeUMK || a[i].TotalWeightUMK != b[i].TotalWeightUMK || a[i].PubKeyHex != b[i].PubKeyHex || a[i].MLDSAPubHex != b[i].MLDSAPubHex {
 			return false
 		}
 	}
@@ -254,7 +345,7 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 		if st.Unbonding {
 			return errors.New("already unbonding")
 		}
-		if s.Balances[tx.From] < tx.FeeUMK {
+		if s.Balances[tx.From]+st.RewardUMK < tx.FeeUMK {
 			return errors.New("insufficient balance for fee")
 		}
 	case TxUnjail:
@@ -268,7 +359,49 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 		if st.Unbonding {
 			return errors.New("validator is unbonding, cannot unjail")
 		}
+		if s.Balances[tx.From]+st.RewardUMK < tx.FeeUMK {
+			return errors.New("insufficient balance for fee")
+		}
+	case TxDelegate:
+		if tx.AmountUMK < s.MinDelegationUMK {
+			return fmt.Errorf("delegation below minimum %d umk (1 MK)", s.MinDelegationUMK)
+		}
+		st, ok := s.Stakes[tx.To]
+		if !ok || st.AmountUMK < types.ValidatorMinStakeUMK {
+			return errors.New("validator not found or self-stake below 12000 MK")
+		}
+		if st.Unbonding || s.Tombstoned[tx.To] {
+			return errors.New("validator is unbonding/tombstoned, cannot delegate")
+		}
+		// 监禁中/候选验证者可委托（监禁期无收益，候选进集后才有收益）
+		if s.Balances[tx.From] < tx.AmountUMK+tx.FeeUMK {
+			return errors.New("insufficient balance for delegation + fee")
+		}
+	case TxUndelegate:
+		del := s.Delegations[tx.To][tx.From]
+		if del == nil || del.AmountUMK < tx.AmountUMK {
+			return errors.New("insufficient delegated amount to undelegate")
+		}
 		if s.Balances[tx.From] < tx.FeeUMK {
+			return errors.New("insufficient balance for fee")
+		}
+	case TxClaim:
+		// 手续费可从领取的收益里扣（余额为 0 也能 claim，避免死锁）
+		if s.ClaimableReward(tx.From, tx.To) <= 0 {
+			return errors.New("no claimable reward")
+		}
+		if s.Balances[tx.From]+s.ClaimableReward(tx.From, tx.To) < tx.FeeUMK {
+			return errors.New("insufficient balance + reward for fee")
+		}
+	case TxSetCommission:
+		st, ok := s.Stakes[tx.From]
+		if !ok {
+			return errors.New("only a staked validator can set commission")
+		}
+		if tx.CommissionBps > s.MaxCommissionBps {
+			return fmt.Errorf("commission above maximum %d bps (50%%)", s.MaxCommissionBps)
+		}
+		if s.Balances[tx.From]+st.RewardUMK < tx.FeeUMK {
 			return errors.New("insufficient balance for fee")
 		}
 	case TxEvidence:
@@ -316,7 +449,7 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 		s.Balances[tx.From] -= tx.AmountUMK + tx.FeeUMK
 		st, ok := s.Stakes[tx.From]
 		if !ok {
-			st = &StakeInfo{PubKeyHex: tx.PubKeyHex, MLDSAPubHex: tx.MLDSAPubKeyHex}
+			st = &StakeInfo{PubKeyHex: tx.PubKeyHex, MLDSAPubHex: tx.MLDSAPubKeyHex, CommissionBps: s.DefaultCommissionBps}
 			s.Stakes[tx.From] = st
 		}
 		st.AmountUMK += tx.AmountUMK
@@ -326,30 +459,89 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 			st.Name = tx.Name
 		}
 	case TxUnstake:
-		s.Balances[tx.From] -= tx.FeeUMK
 		st := s.Stakes[tx.From]
+		// 退出时未领取的验证者收益自动入账（手续费从中扣）
+		s.Balances[tx.From] += st.RewardUMK - tx.FeeUMK
+		st.RewardUMK = 0
 		st.Unbonding = true
 		st.UnbondEndHeight = blockHeight + s.UnbondingBlocks
 		st.Jailed = false
 		st.JailEndHeight = 0
 		delete(s.VoteWindow, tx.From)
+		// 验证者退出：全部委托自动进入解绑期（与验证者同一结束高度），
+		// 已累积的可领取收益保留，委托人可随时 claim
+		s.moveDelegationsToUnbonding(tx.From, st.UnbondEndHeight)
 	case TxUnjail:
-		s.Balances[tx.From] -= tx.FeeUMK
 		st := s.Stakes[tx.From]
+		s.payFee(tx.From, tx.FeeUMK)
 		st.Jailed = false
 		st.JailEndHeight = 0
 		// 清空离线窗口，回归后重新统计，避免刚回来就因旧记录再被监禁
 		delete(s.VoteWindow, tx.From)
+	case TxDelegate:
+		s.Balances[tx.From] -= tx.AmountUMK + tx.FeeUMK
+		if s.Delegations == nil {
+			s.Delegations = map[string]map[string]*Delegation{}
+		}
+		m := s.Delegations[tx.To]
+		if m == nil {
+			m = map[string]*Delegation{}
+			s.Delegations[tx.To] = m
+		}
+		del := m[tx.From]
+		if del == nil {
+			del = &Delegation{}
+			m[tx.From] = del
+		}
+		del.AmountUMK += tx.AmountUMK
+		s.TotalDelegatedUMK += tx.AmountUMK
+	case TxUndelegate:
+		s.Balances[tx.From] -= tx.FeeUMK
+		del := s.Delegations[tx.To][tx.From]
+		del.AmountUMK -= tx.AmountUMK
+		s.TotalDelegatedUMK -= tx.AmountUMK
+		s.addUnbondingDelegation(tx.From, tx.To, tx.AmountUMK, blockHeight+s.UnbondingBlocks)
+	case TxClaim:
+		s.Balances[tx.From] += s.claimRewards(tx.From, tx.To) - tx.FeeUMK
+	case TxSetCommission:
+		st := s.Stakes[tx.From]
+		s.payFee(tx.From, tx.FeeUMK)
+		// 佣金变更延迟生效，防钓鱼式突然涨佣金；再次调整覆盖待生效值并重新计时
+		st.PendingCommissionBps = tx.CommissionBps
+		st.CommissionEffectiveHeight = blockHeight + s.CommissionDelayBlocks
+		if s.CommissionDelayBlocks <= 0 {
+			st.CommissionEffectiveHeight = blockHeight + 1
+		}
 	case TxEvidence:
 		s.Balances[tx.From] -= tx.FeeUMK
 		ev := tx.Evidence
 		st := s.Stakes[ev.Validator]
-		slash := st.AmountUMK * s.SlashDoubleSignBps / 10000
+		// 罚没共担：自质押与每名委托人的委托额各罚 5%（向下取整到 umk）
+		selfSlash := mulDivFloor(st.AmountUMK, s.SlashDoubleSignBps, 10000)
+		type delSlash struct {
+			addr  string
+			slash int64
+		}
+		var delSlashes []delSlash
+		slash := selfSlash
+		for addr, del := range s.Delegations[ev.Validator] {
+			ds := mulDivFloor(del.AmountUMK, s.SlashDoubleSignBps, 10000)
+			if ds > 0 {
+				delSlashes = append(delSlashes, delSlash{addr, ds})
+				slash += ds
+			}
+		}
 		if slash <= 0 {
 			return errors.New("slash amount is zero")
 		}
-		reward := slash * s.SlashReporterRewardBps / 10000
-		st.AmountUMK -= slash
+		reward := mulDivFloor(slash, s.SlashReporterRewardBps, 10000)
+		st.AmountUMK -= selfSlash
+		for _, ds := range delSlashes {
+			del := s.Delegations[ev.Validator][ds.addr]
+			del.AmountUMK -= ds.slash
+			del.TotalSlashedUMK += ds.slash
+			s.TotalDelegatedUMK -= ds.slash
+		}
 		st.TotalSlashedUMK += slash
 		s.TotalSlashedUMK += slash
 		s.Balances[tx.From] += reward      // 举报奖励 10%（自己举报自己也照常）
@@ -357,7 +549,7 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 		s.SlashedEvidence[ev.ID()] = true
 		s.Tombstoned[ev.Validator] = true // 除名：永久不得再成为验证者
 		// 立即排除出候选集；活跃集按现有延迟机制在 blockHeight+delay 生效移除。
-		// 剩余质押进入解绑期（已在解绑则保留原结束高度）。
+		// 剩余质押与全部委托进入解绑期（已在解绑则保留原结束高度）。
 		if !st.Unbonding {
 			st.Unbonding = true
 			st.UnbondEndHeight = blockHeight + s.UnbondingBlocks
@@ -365,8 +557,10 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 		st.Jailed = false
 		st.JailEndHeight = 0
 		delete(s.VoteWindow, ev.Validator)
+		s.moveDelegationsToUnbonding(ev.Validator, st.UnbondEndHeight)
 	}
-	s.Balances[proposer] += valFee
+	// 手续费验证者分成先记入本块收入，块末与出块奖励一起按委托比例分配
+	s.blockIncome += valFee
 	s.TotalBurnedUMK += burn
 	s.Nonces[tx.From]++
 	return nil
@@ -438,12 +632,28 @@ func (s *State) accountDowntime(b *Block) error {
 	return nil
 }
 
-// matureUnbonding 把到达解绑结束高度的质押币返还可用余额
+// matureUnbonding 把到达解绑结束高度的质押/委托币返还可用余额。
+// 验证者质押到期时，其未领取的验证者收益一并自动入账（避免随条目删除丢失）。
 func (s *State) matureUnbonding(height int64) {
 	for addr, st := range s.Stakes {
 		if st.Unbonding && st.UnbondEndHeight <= height {
-			s.Balances[addr] += st.AmountUMK
+			s.Balances[addr] += st.AmountUMK + st.RewardUMK
 			delete(s.Stakes, addr)
+		}
+	}
+	for delegator, list := range s.UnbondingDelegations {
+		keep := list[:0]
+		for _, e := range list {
+			if e.EndHeight <= height {
+				s.Balances[delegator] += e.AmountUMK
+			} else {
+				keep = append(keep, e)
+			}
+		}
+		if len(keep) == 0 {
+			delete(s.UnbondingDelegations, delegator)
+		} else {
+			s.UnbondingDelegations[delegator] = keep
 		}
 	}
 }
@@ -462,6 +672,8 @@ func (s *State) ValidateAndApplyBlock(b *Block) error {
 	}
 	// 先在副本上试算全部交易，全部成功才落到真状态
 	trial := s.Clone()
+	trial.blockIncome = 0
+	trial.applyPendingCommissions(b.Height)
 	trial.matureUnbonding(b.Height)
 	for _, tx := range b.Txs {
 		if err := trial.applyTx(tx, b.Proposer, b.Height); err != nil {
@@ -471,13 +683,165 @@ func (s *State) ValidateAndApplyBlock(b *Block) error {
 	if err := trial.accountDowntime(b); err != nil {
 		return err
 	}
-	trial.Balances[b.Proposer] += b.RewardUMK
+	// 提议者本块总收入 = 出块奖励 + 手续费 90% 分成，按委托比例分配为可领取收益
+	trial.distributeProposerIncome(b.Proposer, b.RewardUMK+trial.blockIncome)
+	trial.blockIncome = 0
 	trial.TotalIssuedUMK += b.RewardUMK
 	trial.Height = b.Height
 	trial.LastHash = b.Hash
 	trial.scheduleValSet(b.Height)
 	*s = *trial
 	return nil
+}
+
+// ---------- 委托质押 ----------
+
+// payFee 付手续费：先扣可用余额，不足部分扣验证者可领取收益
+// （创世验证者余额为 0、收益可领取，避免付不起退出/佣金手续费的死锁）
+func (s *State) payFee(addr string, fee int64) {
+	if s.Balances[addr] >= fee {
+		s.Balances[addr] -= fee
+		return
+	}
+	rest := fee - s.Balances[addr]
+	s.Balances[addr] = 0
+	if st, ok := s.Stakes[addr]; ok {
+		st.RewardUMK -= rest
+	}
+}
+
+// mulDivFloor 计算 a*b/c 向下取整（big.Int 防溢出：委托额可达预挖量级）
+func mulDivFloor(a, b, c int64) int64 {
+	if a == 0 || b == 0 {
+		return 0
+	}
+	r := new(big.Int).Mul(big.NewInt(a), big.NewInt(b))
+	r.Quo(r, big.NewInt(c))
+	return r.Int64()
+}
+
+func (s *State) addUnbondingDelegation(delegator, validator string, amount, endHeight int64) {
+	if amount <= 0 {
+		return
+	}
+	if s.UnbondingDelegations == nil {
+		s.UnbondingDelegations = map[string][]UnbondingDelegation{}
+	}
+	s.UnbondingDelegations[delegator] = append(s.UnbondingDelegations[delegator],
+		UnbondingDelegation{Validator: validator, AmountUMK: amount, EndHeight: endHeight})
+}
+
+// moveDelegationsToUnbonding 验证者退出/除名时，全部生效委托转入解绑期。
+// 已累积可领取收益保留在 Delegation 中，委托人可随时 claim。
+func (s *State) moveDelegationsToUnbonding(validator string, endHeight int64) {
+	for delegator, del := range s.Delegations[validator] {
+		if del.AmountUMK > 0 {
+			s.addUnbondingDelegation(delegator, validator, del.AmountUMK, endHeight)
+			s.TotalDelegatedUMK -= del.AmountUMK
+			del.AmountUMK = 0
+		}
+	}
+}
+
+// ClaimableReward 某账户可领取收益：validator 为空 = 自有验证者收益 + 全部委托收益；
+// 指定 validator = 该验证者处的委托收益（validator==account 时含自有收益）
+func (s *State) ClaimableReward(account, validator string) int64 {
+	var total int64
+	if validator == "" {
+		if st, ok := s.Stakes[account]; ok {
+			total += st.RewardUMK
+		}
+		for _, m := range s.Delegations {
+			if del := m[account]; del != nil {
+				total += del.RewardUMK
+			}
+		}
+		return total
+	}
+	if validator == account {
+		if st, ok := s.Stakes[account]; ok {
+			total += st.RewardUMK
+		}
+	}
+	if del := s.Delegations[validator][account]; del != nil {
+		total += del.RewardUMK
+	}
+	return total
+}
+
+// claimRewards 把可领取收益清零并返回总额（调用方入账）
+func (s *State) claimRewards(account, validator string) int64 {
+	var total int64
+	if validator == "" || validator == account {
+		if st, ok := s.Stakes[account]; ok {
+			total += st.RewardUMK
+			st.RewardUMK = 0
+		}
+	}
+	if validator == "" {
+		for _, m := range s.Delegations {
+			if del := m[account]; del != nil {
+				total += del.RewardUMK
+				del.RewardUMK = 0
+			}
+		}
+	} else if del := s.Delegations[validator][account]; del != nil {
+		total += del.RewardUMK
+		del.RewardUMK = 0
+	}
+	return total
+}
+
+// applyPendingCommissions 到达生效高度的佣金变更落到当前佣金
+func (s *State) applyPendingCommissions(height int64) {
+	for _, st := range s.Stakes {
+		if st.CommissionEffectiveHeight > 0 && st.CommissionEffectiveHeight <= height {
+			st.CommissionBps = st.PendingCommissionBps
+			st.PendingCommissionBps = 0
+			st.CommissionEffectiveHeight = 0
+		}
+	}
+}
+
+// distributeProposerIncome 分配提议者本块总收入（出块奖励+手续费90%）：
+// 先扣佣金（默认10%）归验证者，剩余按 自质押:各委托额 比例分配；
+// 全部记为可领取收益（claim 领取）。精确到 umk、向下取整，
+// 舍入余数归验证者。无委托时全部归验证者（佣金与份额合并）。
+func (s *State) distributeProposerIncome(proposer string, income int64) {
+	if income <= 0 {
+		return
+	}
+	st, ok := s.Stakes[proposer]
+	if !ok {
+		s.Balances[proposer] += income // 提议者质押条目已不存在时兜底直入余额
+		return
+	}
+	commission := mulDivFloor(income, st.CommissionBps, 10000)
+	rest := income - commission
+	totalWeight := s.TotalWeight(proposer)
+	var distributed int64
+	if totalWeight > 0 && rest > 0 {
+		selfShare := mulDivFloor(rest, st.AmountUMK, totalWeight)
+		st.RewardUMK += selfShare
+		distributed += selfShare
+		// 委托人按地址排序遍历，保证确定性
+		delegators := make([]string, 0, len(s.Delegations[proposer]))
+		for addr := range s.Delegations[proposer] {
+			delegators = append(delegators, addr)
+		}
+		sort.Strings(delegators)
+		for _, addr := range delegators {
+			del := s.Delegations[proposer][addr]
+			if del.AmountUMK <= 0 {
+				continue
+			}
+			share := mulDivFloor(rest, del.AmountUMK, totalWeight)
+			del.RewardUMK += share
+			distributed += share
+		}
+	}
+	// 佣金 + 舍入余数归验证者
+	st.RewardUMK += commission + (rest - distributed)
 }
 
 // ---------- 持久化：blocks.jsonl（已确认区块+投票）+ state.json 快照 ----------

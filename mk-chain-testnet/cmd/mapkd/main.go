@@ -9,6 +9,10 @@
 //	mapkd send --key team.json --to mapk1... --amount-mk 1.5 --node http://127.0.0.1:27656
 //	mapkd stake --key val5.json --amount-mk 12000 --name val5 --node http://127.0.0.1:27656
 //	mapkd unstake --key val5.json --node http://127.0.0.1:27656
+//	mapkd delegate --key alice.json --validator mapk1... --amount-mk 1000 --node ...  委托（最低1 MK）
+//	mapkd undelegate --key alice.json --validator mapk1... --amount-mk 1000 --node ... 取消委托（解绑期）
+//	mapkd claim --key alice.json [--validator mapk1...] --node ...   领取收益（不填验证者=全部）
+//	mapkd set-commission --key val1.json --commission-pct 10 --node ...  调整佣金（0-50%，延迟生效）
 //	mapkd unjail --key val5.json --node http://127.0.0.1:27656        监禁期满申请回归
 //	mapkd evidence --key reporter.json --evidence ev.json --node ...  提交双签证据（免手续费）
 //	mapkd send-vote --key val.json --peer 127.0.0.1:26656 --height N --hash HEX
@@ -58,6 +62,14 @@ func main() {
 		err = cmdStake(os.Args[2:])
 	case "unstake":
 		err = cmdUnstake(os.Args[2:])
+	case "delegate":
+		err = cmdDelegate(os.Args[2:])
+	case "undelegate":
+		err = cmdUndelegate(os.Args[2:])
+	case "claim":
+		err = cmdClaim(os.Args[2:])
+	case "set-commission":
+		err = cmdSetCommission(os.Args[2:])
 	case "unjail":
 		err = cmdUnjail(os.Args[2:])
 	case "evidence":
@@ -83,7 +95,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|unjail|evidence|send-vote|status|balance|run|init> [参数]")
+	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|delegate|undelegate|claim|set-commission|unjail|evidence|send-vote|status|balance|run|init> [参数]")
 	fmt.Println("详见 README.md")
 }
 
@@ -98,7 +110,19 @@ func cmdInitTestnet(args []string) error {
 	downtimeWindow := fs.Int64("downtime-window-blocks", 0, "离线统计窗口块数（0=默认1000；测试可用小值）")
 	downtimeThreshold := fs.Int64("downtime-miss-threshold-bps", 0, "离线错过比例阈值基点（0=默认5000=>50%）")
 	jailBlocks := fs.Int64("jail-blocks", 0, "离线监禁块数（0=默认43200=1天；测试可用小值）")
+	minDelegationMK := fs.String("min-delegation-mk", "", "最低委托额 MK（空=默认1）")
+	defaultCommissionBps := fs.Int64("default-commission-bps", 0, "验证者默认佣金基点（0=默认1000=10%）")
+	maxCommissionBps := fs.Int64("max-commission-bps", 0, "佣金上限基点（0=默认5000=50%）")
+	commissionDelay := fs.Int64("commission-delay-blocks", 0, "佣金变更延迟生效块数（0=默认100；测试可用小值）")
 	fs.Parse(args)
+	var minDelegationUMK int64
+	if *minDelegationMK != "" {
+		v, err := parseMK(*minDelegationMK)
+		if err != nil {
+			return err
+		}
+		minDelegationUMK = v
+	}
 	if *nVal < 1 || *nVal > types.MaxValidators {
 		return fmt.Errorf("validators must be 1..%d", types.MaxValidators)
 	}
@@ -116,6 +140,10 @@ func cmdInitTestnet(args []string) error {
 		DowntimeWindowBlocks:     *downtimeWindow,
 		DowntimeMissThresholdBps: *downtimeThreshold,
 		JailBlocks:               *jailBlocks,
+		MinDelegationUMK:         minDelegationUMK,
+		DefaultCommissionBps:     *defaultCommissionBps,
+		MaxCommissionBps:         *maxCommissionBps,
+		CommissionDelayBlocks:    *commissionDelay,
 	}
 	for i := 1; i <= *nVal; i++ {
 		name := fmt.Sprintf("val%d", i)
@@ -408,6 +436,152 @@ func cmdUnstake(args []string) error {
 	fmt.Printf("退出交易已提交 tx_id=%s from=%s fee=%s MK nonce=%d\n",
 		tx.ID(), tx.From, *feeMK, tx.Nonce)
 	fmt.Println("提示: 进入解绑期后不再出块/投票，期满质押币回到可用余额（解绑期见 /validators）")
+	return submitTx(*nodeURL, tx)
+}
+
+func cmdDelegate(args []string) error {
+	fs := flag.NewFlagSet("delegate", flag.ExitOnError)
+	keyPath := fs.String("key", "", "委托人密钥文件")
+	validator := fs.String("validator", "", "验证者地址")
+	amountMK := fs.String("amount-mk", "", "委托金额（MK，最低 1）")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *validator == "" || *amountMK == "" {
+		return fmt.Errorf("--key, --validator, --amount-mk required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	amount, err := parseMK(*amountMK)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignDelegateTx(key, *validator, amount, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("委托交易已提交 tx_id=%s from=%s validator=%s amount=%s MK fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, tx.To, *amountMK, *feeMK, tx.Nonce)
+	fmt.Println("提示: 收益按验证者佣金扣除后按份额分配，记为可领取收益（claim 领取）；验证者双签被罚时委托同比例共担")
+	return submitTx(*nodeURL, tx)
+}
+
+func cmdUndelegate(args []string) error {
+	fs := flag.NewFlagSet("undelegate", flag.ExitOnError)
+	keyPath := fs.String("key", "", "委托人密钥文件")
+	validator := fs.String("validator", "", "验证者地址")
+	amountMK := fs.String("amount-mk", "", "取消委托金额（MK）")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *validator == "" || *amountMK == "" {
+		return fmt.Errorf("--key, --validator, --amount-mk required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	amount, err := parseMK(*amountMK)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignUndelegateTx(key, *validator, amount, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("取消委托交易已提交 tx_id=%s from=%s validator=%s amount=%s MK fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, tx.To, *amountMK, *feeMK, tx.Nonce)
+	fmt.Println("提示: 进入解绑期（默认7天），期间无收益，期满回到可用余额；已累积收益可随时 claim")
+	return submitTx(*nodeURL, tx)
+}
+
+func cmdClaim(args []string) error {
+	fs := flag.NewFlagSet("claim", flag.ExitOnError)
+	keyPath := fs.String("key", "", "领取人密钥文件")
+	validator := fs.String("validator", "", "只领取该验证者处的收益（空=全部）")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" {
+		return fmt.Errorf("--key required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignClaimTx(key, *validator, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("领取收益交易已提交 tx_id=%s from=%s validator=%s fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, *validator, *feeMK, tx.Nonce)
+	return submitTx(*nodeURL, tx)
+}
+
+func cmdSetCommission(args []string) error {
+	fs := flag.NewFlagSet("set-commission", flag.ExitOnError)
+	keyPath := fs.String("key", "", "验证者密钥文件")
+	commissionPct := fs.String("commission-pct", "", "新佣金百分比（0-50，如 10 或 12.5）")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *commissionPct == "" {
+		return fmt.Errorf("--key, --commission-pct required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	// 百分比转基点：复用 parseMK 的小数解析（x% = x*100 bps，parseMK 返回 x*1e6）
+	pctUMK, err := parseMK(*commissionPct)
+	if err != nil {
+		return err
+	}
+	commissionBps := pctUMK / 10000
+	if commissionBps < 0 || commissionBps > 5000 {
+		return fmt.Errorf("commission must be 0..50%%")
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignSetCommissionTx(key, commissionBps, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("佣金调整交易已提交 tx_id=%s validator=%s commission=%s%% (%d bps) fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, *commissionPct, commissionBps, *feeMK, tx.Nonce)
+	fmt.Println("提示: 佣金变更延迟生效（默认100块），防钓鱼式突然涨佣金")
 	return submitTx(*nodeURL, tx)
 }
 

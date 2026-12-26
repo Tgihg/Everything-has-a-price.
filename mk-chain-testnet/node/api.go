@@ -150,6 +150,12 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 			"downtime_window_blocks": n.state.DowntimeWindowBlocks, "downtime_miss_threshold_bps": n.state.DowntimeMissThresholdBps,
 			"jail_blocks": n.state.JailBlocks,
 		},
+		"total_delegated_umk": n.state.TotalDelegatedUMK,
+		"total_delegated_mk":  formatMK(n.state.TotalDelegatedUMK),
+		"delegation": map[string]any{
+			"min_delegation_umk": n.state.MinDelegationUMK, "default_commission_bps": n.state.DefaultCommissionBps,
+			"max_commission_bps": n.state.MaxCommissionBps, "commission_delay_blocks": n.state.CommissionDelayBlocks,
+		},
 		"block_time_seconds": types.BlockTimeSeconds,
 		"min_fee_umk":        types.MinFeeUMK,
 	})
@@ -225,6 +231,17 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 		Tombstoned      bool   `json:"tombstoned,omitempty"`
 		SignedBlocks    int64  `json:"signed_blocks,omitempty"`
 		MissedBlocks    int64  `json:"missed_blocks,omitempty"`
+		// 委托质押
+		DelegatedTotalUMK         int64  `json:"delegated_total_umk"`
+		DelegatedTotalMK          string `json:"delegated_total_mk"`
+		TotalWeightUMK            int64  `json:"total_weight_umk"`
+		TotalWeightMK             string `json:"total_weight_mk"`
+		DelegatorCount            int    `json:"delegator_count"`
+		CommissionBps             int64  `json:"commission_bps"`
+		PendingCommissionBps      int64  `json:"pending_commission_bps,omitempty"`
+		CommissionEffectiveHeight int64  `json:"commission_effective_height,omitempty"`
+		RewardUMK                 int64  `json:"reward_umk,omitempty"`
+		RewardMK                  string `json:"reward_mk,omitempty"`
 	}
 	view := func(addr string, st *StakeInfo, status string) valView {
 		bal := n.state.Balances[addr]
@@ -236,6 +253,16 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 			TotalSlashedUMK: st.TotalSlashedUMK, TotalSlashedMK: formatMK(st.TotalSlashedUMK),
 			Tombstoned:   n.state.Tombstoned[addr],
 			SignedBlocks: st.SignedBlocks, MissedBlocks: st.MissedBlocks,
+			DelegatedTotalUMK:         n.state.DelegatedTotal(addr),
+			DelegatedTotalMK:          formatMK(n.state.DelegatedTotal(addr)),
+			TotalWeightUMK:            n.state.TotalWeight(addr),
+			TotalWeightMK:             formatMK(n.state.TotalWeight(addr)),
+			DelegatorCount:            n.state.DelegatorCount(addr),
+			CommissionBps:             st.CommissionBps,
+			PendingCommissionBps:      st.PendingCommissionBps,
+			CommissionEffectiveHeight: st.CommissionEffectiveHeight,
+			RewardUMK:                 st.RewardUMK,
+			RewardMK:                  formatMK(st.RewardUMK),
 		}
 	}
 	// 活跃集 = 下一高度生效集。监禁/解绑中的验证者在集变更延迟期内
@@ -278,7 +305,7 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 	}
 	sortViews := func(vs []valView) {
 		for i := 1; i < len(vs); i++ {
-			for j := i; j > 0 && vs[j].StakeUMK > vs[j-1].StakeUMK; j-- {
+			for j := i; j > 0 && vs[j].TotalWeightUMK > vs[j-1].TotalWeightUMK; j-- {
 				vs[j], vs[j-1] = vs[j-1], vs[j]
 			}
 		}
@@ -317,6 +344,12 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 			"downtime_window_blocks": n.state.DowntimeWindowBlocks, "downtime_miss_threshold_bps": n.state.DowntimeMissThresholdBps,
 			"jail_blocks": n.state.JailBlocks,
 		},
+		"total_delegated_umk": n.state.TotalDelegatedUMK,
+		"total_delegated_mk":  formatMK(n.state.TotalDelegatedUMK),
+		"delegation": map[string]any{
+			"min_delegation_umk": n.state.MinDelegationUMK, "default_commission_bps": n.state.DefaultCommissionBps,
+			"max_commission_bps": n.state.MaxCommissionBps, "commission_delay_blocks": n.state.CommissionDelayBlocks,
+		},
 	})
 }
 
@@ -334,6 +367,55 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 		"stake_umk": int64(0), "stake_mk": "0", "validator_status": "none",
 	}
 	resp["tombstoned"] = n.state.Tombstoned[addr]
+	// 委托明细 + 可领取收益
+	type delView struct {
+		Validator       string `json:"validator"`
+		ValidatorName   string `json:"validator_name,omitempty"`
+		AmountUMK       int64  `json:"amount_umk"`
+		AmountMK        string `json:"amount_mk"`
+		RewardUMK       int64  `json:"reward_umk"`
+		RewardMK        string `json:"reward_mk"`
+		TotalSlashedUMK int64  `json:"total_slashed_umk,omitempty"`
+		CommissionBps   int64  `json:"commission_bps,omitempty"`
+	}
+	delegations := []delView{}
+	var totalDelegated int64
+	for val, m := range n.state.Delegations {
+		del := m[addr]
+		if del == nil || (del.AmountUMK == 0 && del.RewardUMK == 0) {
+			continue
+		}
+		dv := delView{Validator: val, AmountUMK: del.AmountUMK, AmountMK: formatMK(del.AmountUMK),
+			RewardUMK: del.RewardUMK, RewardMK: formatMK(del.RewardUMK), TotalSlashedUMK: del.TotalSlashedUMK}
+		if vst, ok := n.state.Stakes[val]; ok {
+			dv.ValidatorName = vst.Name
+			dv.CommissionBps = vst.CommissionBps
+		}
+		delegations = append(delegations, dv)
+		totalDelegated += del.AmountUMK
+	}
+	for i := 1; i < len(delegations); i++ {
+		for j := i; j > 0 && delegations[j].AmountUMK > delegations[j-1].AmountUMK; j-- {
+			delegations[j], delegations[j-1] = delegations[j-1], delegations[j]
+		}
+	}
+	resp["delegations"] = delegations
+	resp["total_delegated_umk"] = totalDelegated
+	resp["total_delegated_mk"] = formatMK(totalDelegated)
+	claimable := n.state.ClaimableReward(addr, "")
+	resp["claimable_reward_umk"] = claimable
+	resp["claimable_reward_mk"] = formatMK(claimable)
+	type unbView struct {
+		Validator string `json:"validator"`
+		AmountUMK int64  `json:"amount_umk"`
+		AmountMK  string `json:"amount_mk"`
+		EndHeight int64  `json:"end_height"`
+	}
+	unbondingDels := []unbView{}
+	for _, e := range n.state.UnbondingDelegations[addr] {
+		unbondingDels = append(unbondingDels, unbView{e.Validator, e.AmountUMK, formatMK(e.AmountUMK), e.EndHeight})
+	}
+	resp["unbonding_delegations"] = unbondingDels
 	if st, ok := n.state.Stakes[addr]; ok {
 		resp["stake_umk"] = st.AmountUMK
 		resp["stake_mk"] = formatMK(st.AmountUMK)
@@ -342,6 +424,16 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 		resp["total_slashed_mk"] = formatMK(st.TotalSlashedUMK)
 		resp["signed_blocks"] = st.SignedBlocks
 		resp["missed_blocks"] = st.MissedBlocks
+		resp["commission_bps"] = st.CommissionBps
+		resp["pending_commission_bps"] = st.PendingCommissionBps
+		resp["commission_effective_height"] = st.CommissionEffectiveHeight
+		resp["delegated_total_umk"] = n.state.DelegatedTotal(addr)
+		resp["delegated_total_mk"] = formatMK(n.state.DelegatedTotal(addr))
+		resp["total_weight_umk"] = n.state.TotalWeight(addr)
+		resp["total_weight_mk"] = formatMK(n.state.TotalWeight(addr))
+		resp["delegator_count"] = n.state.DelegatorCount(addr)
+		resp["validator_reward_umk"] = st.RewardUMK
+		resp["validator_reward_mk"] = formatMK(st.RewardUMK)
 		switch {
 		case st.Jailed:
 			resp["validator_status"] = "jailed"

@@ -60,8 +60,9 @@ func TestTxSignAndFeeSplit(t *testing.T) {
 	if state.Balances[alice.Address] != 2_000_000 {
 		t.Errorf("alice balance = %d, want 2000000", state.Balances[alice.Address])
 	}
-	if state.Balances[proposer] != 90_000 {
-		t.Errorf("proposer fee share = %d, want 90000 (90%%)", state.Balances[proposer])
+	// 手续费验证者分成先记入本块收入，块末与出块奖励一起分配为可领取收益
+	if state.blockIncome != 90_000 {
+		t.Errorf("proposer fee share (block income) = %d, want 90000 (90%%)", state.blockIncome)
 	}
 	if state.TotalBurnedUMK != 10_000 {
 		t.Errorf("burned = %d, want 10000 (10%%)", state.TotalBurnedUMK)

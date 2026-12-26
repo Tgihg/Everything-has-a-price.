@@ -142,6 +142,31 @@
     </div>
     <div id="stakeResult" class="hint" style="font-size:13px"></div>
   </section>
+
+  <section class="card" id="delegateCard">
+    <h2>委托质押（散户也能赚）</h2>
+    <div class="hint">不用自己跑节点：把 MK 委托给验证者（最低 1 MK），分享其出块收益。
+      验证者先扣佣金（默认 10%），剩余按份额分配，收益记为可领取，点「领取收益」到账。
+      <b>风险：验证者双签被罚 5% 时，委托额同比例被罚；取消委托有解绑期（默认 7 天）无收益；
+      佣金可调整（延迟 100 块生效）。</b></div>
+    <label>选择验证者</label>
+    <select id="delValidator" style="width:100%;padding:10px;border-radius:8px"></select>
+    <div class="hint" id="delEstimate">连接节点后显示预估年化（粗算，不保证收益）。</div>
+    <label>委托 / 取消委托金额（MK）</label>
+    <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
+    <label>手续费（MK，已自动填最低 0.01）</label>
+    <input id="delFee" inputmode="decimal" value="0.01">
+    <div class="row" style="margin-top:12px;flex-wrap:wrap">
+      <button id="delegateBtn">委托</button>
+      <button id="undelegateBtn" class="danger">取消委托（解绑）</button>
+      <button id="claimBtn">领取全部收益</button>
+    </div>
+    <div class="hint" id="delInfo"></div>
+    <div id="delResult" class="hint" style="font-size:13px"></div>
+    <label>我是验证者：调整佣金 %（0-50，延迟生效）</label>
+    <input id="commissionPct" inputmode="decimal" placeholder="例如 10">
+    <div class="row" style="margin-top:8px"><button id="commissionBtn" class="ghost">调整佣金</button></div>
+  </section>
 </main>
 <footer>
   测试网钱包（Ed25519 + ML-DSA-44 混合双签），未经审计、不可上主网。<br>
@@ -337,7 +362,33 @@ const MKCrypto = (() => {
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs,
     };
   }
-  return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx, toHex, fromHex };
+  // 委托/取消委托/领取/佣金交易签名，消息格式与 Go 节点一致
+  async function signDelegateTx(kp, validator, amountUMK, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|v2|delegate|${kp.address}|${validator}|${amountUMK}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { type: 'delegate', from: kp.address, to: validator, amount_umk: amountUMK,
+      fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
+  async function signUndelegateTx(kp, validator, amountUMK, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|v2|undelegate|${kp.address}|${validator}|${amountUMK}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { type: 'undelegate', from: kp.address, to: validator, amount_umk: amountUMK,
+      fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
+  async function signClaimTx(kp, validator, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|v2|claim|${kp.address}|${validator || ''}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { type: 'claim', from: kp.address, to: validator || '', amount_umk: 0,
+      fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
+  async function signSetCommissionTx(kp, commissionBps, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|v2|set_commission|${kp.address}|${commissionBps}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { type: 'set_commission', from: kp.address, amount_umk: 0, commission_bps: commissionBps,
+      fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
+  return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx,
+    signDelegateTx, signUndelegateTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 </script>
@@ -382,6 +433,13 @@ async function refreshBalance() {
     $('nonceHint').textContent = 'nonce：' + a.nonce + ' · 质押：' + (a.stake_mk || '0') +
       ' MK（' + statusTxt + (a.unbond_end_height ? '，解绑结束高度 ' + a.unbond_end_height : '') +
       '）· 节点：' + apiBase;
+    const dels = (a.delegations || []).map(d =>
+      '委托 ' + (d.validator_name || d.validator.slice(0, 12) + '…') + '：' + d.amount_mk +
+      ' MK，可领取 ' + d.reward_mk + ' MK').join('；');
+    const unb = (a.unbonding_delegations || []).map(u =>
+      '解绑中 ' + u.amount_mk + ' MK（至高度 ' + u.end_height + '）').join('；');
+    $('delInfo').textContent = '可领取收益合计 ' + (a.claimable_reward_mk || '0') + ' MK' +
+      (dels ? ' · ' + dels : '') + (unb ? ' · ' + unb : '');
     showErr('');
     return a;
   } catch (e) {
@@ -574,6 +632,84 @@ $('unstakeBtn').addEventListener('click', async () => {
     catch (_) { localStorage.removeItem('mk_wallet_privkey'); }
   }
 })();
+</script>
+
+<script>
+'use strict';
+// 委托质押：验证者列表、预估年化与操作
+let delValidators = [];
+async function refreshValidators() {
+  try {
+    const [vals, status] = await Promise.all([api('/validators'), api('/status')]);
+    const all = [...(vals.validators || []), ...(vals.candidates || [])]
+      .filter(v => Number(v.stake_mk) >= 12000);
+    delValidators = all;
+    const sel = document.getElementById('delValidator');
+    const cur = sel.value;
+    sel.innerHTML = all.map(v =>
+      '<option value="' + v.address + '">' + (v.name || v.address.slice(0, 12)) +
+      ' · 总权重 ' + v.total_weight_mk + ' MK · 委托 ' + v.delegated_total_mk +
+      ' MK（' + v.delegator_count + '人）· 佣金 ' + (v.commission_bps / 100) + '% · ' + v.status + '</option>').join('');
+    if (cur && all.some(v => v.address === cur)) sel.value = cur;
+    updateEstimate(status);
+  } catch (e) { /* 未连接时静默 */ }
+}
+function updateEstimate(status) {
+  const sel = document.getElementById('delValidator');
+  const v = delValidators.find(x => x.address === sel.value);
+  const el = document.getElementById('delEstimate');
+  if (!v) { el.textContent = '暂无可委托的验证者（自质押需 ≥12,000 MK）。'; return; }
+  const nVal = Math.max(1, (status && status.validators) || delValidators.length || 1);
+  // 粗算：年出块奖励总额 / 活跃验证者数（轮流提议均分，忽略手续费与减产）
+  const annualPerVal = 15768000 * 5 / nVal;
+  const weight = Number(v.total_weight_mk) || 12000;
+  const apr = annualPerVal * (1 - v.commission_bps / 10000) / weight * 100;
+  el.textContent = '预估年化约 ' + apr.toFixed(2) + '%（按当前 ' + nVal +
+    ' 名活跃验证者、总权重 ' + v.total_weight_mk + ' MK、佣金 ' + (v.commission_bps / 100) +
+    '% 粗算，未计手续费收入；实际随权重/验证者数/在线率变化，不保证收益，罚没风险自担）。';
+}
+document.getElementById('delValidator').addEventListener('change', () => refreshValidators());
+async function delAction(kind) {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  showErr(''); showOk('');
+  const validator = document.getElementById('delValidator').value;
+  let amountUMK = 0, feeUMK;
+  try {
+    feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
+    if (kind === 'delegate' || kind === 'undelegate')
+      amountUMK = parseMK(document.getElementById('delAmount').value);
+  } catch (e) { showErr(e.message); return; }
+  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  if (kind === 'delegate' && amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
+  if (kind === 'undelegate' && amountUMK <= 0) { showErr('取消委托金额必须大于 0'); return; }
+  if (kind === 'undelegate' && !confirm('确认取消委托？进入解绑期（默认 7 天）无收益，期满回到可用余额。')) return;
+  try {
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    let tx;
+    if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce);
+    else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce);
+    else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce);
+    await submitAndWait(tx, document.getElementById('delResult'));
+    refreshValidators();
+  } catch (e) { showErr('操作失败：' + e.message); }
+}
+document.getElementById('delegateBtn').addEventListener('click', () => delAction('delegate'));
+document.getElementById('undelegateBtn').addEventListener('click', () => delAction('undelegate'));
+document.getElementById('claimBtn').addEventListener('click', () => delAction('claim'));
+document.getElementById('commissionBtn').addEventListener('click', async () => {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  const pct = Number(document.getElementById('commissionPct').value);
+  if (!(pct >= 0 && pct <= 50)) { showErr('佣金须在 0-50% 之间'); return; }
+  try {
+    const feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    const tx = await MKCrypto.signSetCommissionTx(kp, Math.round(pct * 100), feeUMK, acct.nonce);
+    await submitAndWait(tx, document.getElementById('delResult'));
+    refreshValidators();
+  } catch (e) { showErr('调整佣金失败：' + e.message); }
+});
+refreshValidators();
+setInterval(refreshValidators, 15000);
 </script>
 </body>
 </html>
