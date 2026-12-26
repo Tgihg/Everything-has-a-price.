@@ -1,0 +1,5 @@
+{
+  "name": "MK Chain Testnet",
+  "image": "mcr.microsoft.com/devcontainers/go:1.23",
+  "postCreateCommand": "cd mk-chain-testnet && go version && go build ./... && go test ./..."
+}

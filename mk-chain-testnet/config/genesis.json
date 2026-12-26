@@ -1,0 +1,22 @@
+{
+  "block_time_seconds": 2,
+  "chain_id": "mapk-testnet-1",
+  "chain_name": "MAPK Mainnet Public Chain",
+  "fee": {
+    "burn_pct": 10,
+    "min_mk": 0.01,
+    "validator_pct": 90
+  },
+  "initial_reward_mk": 5,
+  "max_supply": "none",
+  "max_validators": 105,
+  "premine_mk": {
+    "airdrop": 2500000,
+    "liquidity": 2500000,
+    "team": 5000000
+  },
+  "reduction_factor": 0.98,
+  "reduction_interval_blocks": 10000000,
+  "signature": "Ed25519 + ML-DSA-65 hybrid (ML-DSA TODO)",
+  "validator_min_stake_mk": 12000
+}
