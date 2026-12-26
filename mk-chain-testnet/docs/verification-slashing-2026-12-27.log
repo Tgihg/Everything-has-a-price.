@@ -1,0 +1,64 @@
+=== 1) 初始化创世（5 验证者，解绑30块，集延迟3块，离线窗口20块，监禁25块）===
+验证者 val1 地址 mapk1519fd0880195ce791679685ce3084af1bc04c5ed 质押 12000 MK
+验证者 val2 地址 mapk107b6524584b88a8e36d16a3860d003b712f337db 质押 12000 MK
+验证者 val3 地址 mapk1fe74c42b4f50d45db276fd48cadbba1bea0ae05b 质押 12000 MK
+验证者 val4 地址 mapk1ac4b233785e30c6880f9407b8d9acdf9cc3da2f8 质押 12000 MK
+验证者 val5 地址 mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 质押 12000 MK
+预挖 team 地址 mapk11643b0ba78bc753a89cae6dd75bcd8527806cb1b 金额 5000000 MK
+预挖 airdrop 地址 mapk1312f8b724c6f913863676026bc9ca47d8b04f83c 金额 2500000 MK
+预挖 liquidity 地址 mapk1657a4a27c84578cadc7fa05cecebbd5e7b2f03d0 金额 2500000 MK
+创世文件: /tmp/mkslash-verify/testnet-data/genesis.json
+密钥目录: /tmp/mkslash-verify/testnet-data/keys （测试网密钥，勿用于主网资产）
+=== 2) 启动 5 个节点（500ms/块）===
+val1 pid=2894 p2p=127.0.0.1:26656 api=127.0.0.1:27656
+val2 pid=2895 p2p=127.0.0.1:26657 api=127.0.0.1:27657
+val3 pid=2896 p2p=127.0.0.1:26658 api=127.0.0.1:27658
+val4 pid=2897 p2p=127.0.0.1:26659 api=127.0.0.1:27659
+val5 pid=2898 p2p=127.0.0.1:26660 api=127.0.0.1:27660
+OK: 链高度 >= 6
+{"address":"mapk1519fd0880195ce791679685ce3084af1bc04c5ed","block_time_seconds":2,"candidates":0,"chain_id":"mapk-testnet-1","chain_name":"MAPK Mainnet Public Chain","height":7,"jailed":0,"last_hash":"0b2c1692dc71c8841fcecc32a800473cf9746cd487ec6bc37fe69132b27d3f33","mempool":0,"min_fee_umk":10000,"node":"val1","peers":8,"slashing":{"double_sign_bps":500,"downtime_miss_threshold_bps":5000,"downtime_window_blocks":20,"jail_blocks":25,"reporter_reward_bps":1000},"total_burned_mk":"0","total_burned_umk":0,"total_issued_mk":"10060035","total_issued_umk":10060035000000,"total_slashed_mk":"0","total_slashed_umk":0,"unbonding":0,"unbonding_blocks":30,"validator":true,"validators":5,"valset_delay_blocks":3}
+
+val5=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 val4=mapk1ac4b233785e30c6880f9407b8d9acdf9cc3da2f8
+=== 3) 模拟 val5 双签：同一高度签两个不同哈希的投票，发给 val1 节点 ===
+双签高度 H=7
+投票已发送 voter=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -> 127.0.0.1:26656
+投票已发送 voter=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 hash=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb -> 127.0.0.1:26656
+OK: val5 被罚没除名（total_slashed=600 MK）
+OK: 验证者集变 4 人
+--- val5 账户 ---
+{"address":"mapk18d49a8e2433f596e86a31ebb19923911aacf4d59","balance_mk":"10","balance_umk":10000000,"missed_blocks":0,"nonce":0,"signed_blocks":9,"stake_mk":"11400","stake_umk":11400000000,"tombstoned":true,"total_slashed_mk":"600","total_slashed_umk":600000000,"unbond_end_height":38,"validator_name":"val5","validator_status":"unbonding"}
+
+--- 证据交易（扫描最近区块）---
+height=8 evidence tx=47bf5e768ffe6c2b... reporter=val2 validator=val5 kind=vote fee_umk=0
+{"address":"mapk1519fd0880195ce791679685ce3084af1bc04c5ed","block_time_seconds":2,"candidates":0,"chain_id":"mapk-testnet-1","chain_name":"MAPK Mainnet Public Chain","height":11,"jailed":0,"last_hash":"2afc51b22623a06286f10df4a02c374d34f62d4767770a117a7a35d84b72ba74","mempool":0,"min_fee_umk":10000,"node":"val1","peers":8,"slashing":{"double_sign_bps":500,"downtime_miss_threshold_bps":5000,"downtime_window_blocks":20,"jail_blocks":25,"reporter_reward_bps":1000},"total_burned_mk":"540","total_burned_umk":540000000,"total_issued_mk":"10060055","total_issued_umk":10060055000000,"total_slashed_mk":"600","total_slashed_umk":600000000,"unbonding":1,"unbonding_blocks":30,"validator":true,"validators":4,"valset_delay_blocks":3}
+
+[val1] 2026/12/26 16:28:15.721442 ⚠️ 检测到双签 validator=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 kind=vote，提交证据举报（免手续费）
+[val2] 2026/12/26 16:28:15.721533 ⚠️ 检测到双签 validator=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 kind=vote，提交证据举报（免手续费）
+[val3] 2026/12/26 16:28:15.721598 ⚠️ 检测到双签 validator=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 kind=vote，提交证据举报（免手续费）
+[val4] 2026/12/26 16:28:15.723262 ⚠️ 检测到双签 validator=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 kind=vote，提交证据举报（免手续费）
+[val4] 2026/12/26 16:28:15.723460 ⚠️ 检测到双签 validator=mapk18d49a8e2433f596e86a31ebb19923911aacf4d59 height=7 kind=vote，提交证据举报（免手续费）
+=== 4) 模拟 val4 离线：停掉 val4 节点，等离线监禁（窗口20块错过>50%）===
+val4 已停止 pid=2897，当前高度 12
+OK: val4 被监禁
+{"address":"mapk1ac4b233785e30c6880f9407b8d9acdf9cc3da2f8","balance_mk":"10","balance_umk":10000000,"jail_end_height":48,"missed_blocks":11,"nonce":0,"signed_blocks":11,"stake_mk":"12000","stake_umk":12000000000,"tombstoned":false,"total_slashed_mk":"0","total_slashed_umk":0,"validator_name":"val4","validator_status":"jailed"}
+
+OK: 监禁后验证者集变 3 人
+val4 监禁至高度 48
+=== 5) 重启 val4，监禁期满后 unjail 回归 ===
+val4 pid=3007 p2p=127.0.0.1:26659 api=127.0.0.1:27659
+OK: 高度达到监禁结束 48
+unjail 交易已提交 tx_id=d577f4fae2df6413df4d8d795308d5a8ab7e8afdd752fb8a32128f20f7fff9d4 from=mapk1ac4b233785e30c6880f9407b8d9acdf9cc3da2f8 fee=0.01 MK nonce=0
+提示: 监禁期满且质押仍 >= 12000 MK 才会回归活跃集（集变更延迟生效）
+节点响应: {"status":"in mempool","tx_id":"d577f4fae2df6413df4d8d795308d5a8ab7e8afdd752fb8a32128f20f7fff9d4"}
+OK: val4 回归活跃集（集变 4 人）
+{"address":"mapk1ac4b233785e30c6880f9407b8d9acdf9cc3da2f8","balance_mk":"9.99","balance_umk":9990000,"missed_blocks":14,"nonce":1,"signed_blocks":11,"stake_mk":"12000","stake_umk":12000000000,"tombstoned":false,"total_slashed_mk":"0","total_slashed_umk":0,"validator_name":"val4","validator_status":"active"}
+
+=== 6) 最终状态 ===
+{"address":"mapk1519fd0880195ce791679685ce3084af1bc04c5ed","block_time_seconds":2,"candidates":0,"chain_id":"mapk-testnet-1","chain_name":"MAPK Mainnet Public Chain","height":52,"jailed":0,"last_hash":"f36028f29401b2662420b02c712d02f00d00026670cfff4d02c438d03817d10f","mempool":0,"min_fee_umk":10000,"node":"val1","peers":8,"slashing":{"double_sign_bps":500,"downtime_miss_threshold_bps":5000,"downtime_window_blocks":20,"jail_blocks":25,"reporter_reward_bps":1000},"total_burned_mk":"540.001","total_burned_umk":540001000,"total_issued_mk":"10060260","total_issued_umk":10060260000000,"total_slashed_mk":"600","total_slashed_umk":600000000,"unbonding":0,"unbonding_blocks":30,"validator":true,"validators":4,"valset_delay_blocks":3}
+
+活跃: [('val2', '12000', 'active'), ('val1', '12000', 'active'), ('val4', '12000', 'active'), ('val3', '12000', 'active')]
+监禁: []
+解绑: []
+除名: ['mapk18d49a8e2433f596e86a31ebb19923911aacf4d59']
+累计罚没 MK: 600 quorum: 3
+=== 实测完成 ===

@@ -164,15 +164,16 @@ async function refresh() {
     document.querySelectorAll('tr.block-row').forEach(tr =>
       tr.addEventListener('click', () => showBlock(+tr.dataset.height)));
 
-    const statusTxt = {active:'活跃', candidate:'候选等待', staking:'质押未达门槛', unbonding:'解绑中'};
+    const statusTxt = {active:'活跃', candidate:'候选等待', staking:'质押未达门槛', unbonding:'解绑中', jailed:'监禁中'};
     const row = v => `
       <tr><td>${esc(v.name || '-')}</td>
           <td class="mono" title="${esc(v.address)}">${short(v.address,10)}</td>
           <td>${esc(v.stake_mk)} MK</td><td>${esc(v.balance_mk)} MK</td>
-          <td>${statusTxt[v.status] || esc(v.status || '')}${v.unbond_end_height ? '（至高度 ' + v.unbond_end_height + '）' : ''}</td></tr>`;
+          <td>${statusTxt[v.status] || esc(v.status || '')}${v.jail_end_height ? '（至高度 ' + v.jail_end_height + '）' : ''}${v.unbond_end_height ? '（至高度 ' + v.unbond_end_height + '）' : ''}${v.tombstoned ? ' · 已除名' : ''}${v.total_slashed_mk && v.total_slashed_mk !== '0' ? ' · 已罚没 ' + esc(v.total_slashed_mk) + ' MK' : ''}</td></tr>`;
     $('valRows').innerHTML =
       vals.validators.map(row).join('') +
       (vals.candidates || []).map(row).join('') +
+      (vals.jailed || []).map(row).join('') +
       (vals.unbonding || []).map(row).join('');
     const pending = (vals.pending_valsets || []).map(p =>
       `高度 ${p.effective_height} 起验证者变为 ${p.validators} 名`).join('；');
@@ -180,6 +181,7 @@ async function refresh() {
       `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 105}，门槛 ${vals.min_stake_mk || '12000'} MK），` +
       `区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。` +
       `集变更延迟 ${vals.valset_delay_blocks || 10} 块生效，解绑期 ${vals.unbonding_blocks || 302400} 块。` +
+      (vals.slashing ? `双签罚没质押 ${(vals.slashing.double_sign_bps||500)/100}%，累计罚没 ${esc(vals.total_slashed_mk || '0')} MK；离线窗口 ${vals.slashing.downtime_window_blocks} 块错过 >${(vals.slashing.downtime_miss_threshold_bps||5000)/100}% 监禁 ${vals.slashing.jail_blocks} 块。` : '') +
       (pending ? '待生效：' + pending + '。' : '');
   } catch (e) {
     $('liveTag').textContent = '未连接';

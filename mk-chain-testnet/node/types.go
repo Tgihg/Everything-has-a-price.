@@ -158,12 +158,64 @@ type Genesis struct {
 	UnbondingBlocks int64 `json:"unbonding_blocks,omitempty"`
 	// ValSetDelayBlocks 验证者集变更延迟生效块数，0 = 默认 10 块
 	ValSetDelayBlocks int64 `json:"valset_delay_blocks,omitempty"`
+	// ---- 罚没参数（2026-12-27 新增，0 = 默认值）----
+	// SlashDoubleSignBps 双签罚没比例（基点），默认 500 = 质押的 5%
+	SlashDoubleSignBps int64 `json:"slash_double_sign_bps,omitempty"`
+	// SlashReporterRewardBps 举报奖励占罚没额比例（基点），默认 1000 = 10%，其余销毁
+	SlashReporterRewardBps int64 `json:"slash_reporter_reward_bps,omitempty"`
+	// DowntimeWindowBlocks 离线统计滑动窗口（块数），默认 1000
+	DowntimeWindowBlocks int64 `json:"downtime_window_blocks,omitempty"`
+	// DowntimeMissThresholdBps 窗口内错过投票比例阈值（基点），默认 5000 = >50% 监禁
+	DowntimeMissThresholdBps int64 `json:"downtime_miss_threshold_bps,omitempty"`
+	// JailBlocks 离线监禁时长（块数），默认 43200 = 1 天（2 秒/块）
+	JailBlocks int64 `json:"jail_blocks,omitempty"`
 }
 
 const (
 	DefaultUnbondingBlocks   = 7 * 24 * 3600 / types.BlockTimeSeconds // 7 天
 	DefaultValSetDelayBlocks = 10
+
+	DefaultSlashDoubleSignBps       = 500   // 5%
+	DefaultSlashReporterRewardBps   = 1000  // 罚没额的 10%
+	DefaultDowntimeWindowBlocks     = 1000  // 滑动窗口 1000 块
+	DefaultDowntimeMissThresholdBps = 5000  // 错过 >50%
+	DefaultJailBlocks               = 43200 // 1 天
 )
+
+func (g *Genesis) SlashDoubleSignRate() int64 {
+	if g.SlashDoubleSignBps > 0 {
+		return g.SlashDoubleSignBps
+	}
+	return DefaultSlashDoubleSignBps
+}
+
+func (g *Genesis) SlashReporterRewardRate() int64 {
+	if g.SlashReporterRewardBps > 0 {
+		return g.SlashReporterRewardBps
+	}
+	return DefaultSlashReporterRewardBps
+}
+
+func (g *Genesis) DowntimeWindow() int64 {
+	if g.DowntimeWindowBlocks > 0 {
+		return g.DowntimeWindowBlocks
+	}
+	return DefaultDowntimeWindowBlocks
+}
+
+func (g *Genesis) DowntimeMissThreshold() int64 {
+	if g.DowntimeMissThresholdBps > 0 {
+		return g.DowntimeMissThresholdBps
+	}
+	return DefaultDowntimeMissThresholdBps
+}
+
+func (g *Genesis) JailPeriod() int64 {
+	if g.JailBlocks > 0 {
+		return g.JailBlocks
+	}
+	return DefaultJailBlocks
+}
 
 func (g *Genesis) UnbondingPeriod() int64 {
 	if g.UnbondingBlocks > 0 {
@@ -185,6 +237,12 @@ func (g *Genesis) Validate() error {
 	}
 	if g.UnbondingBlocks < 0 || g.ValSetDelayBlocks < 0 {
 		return errors.New("unbonding_blocks / valset_delay_blocks must be >= 0")
+	}
+	if g.SlashDoubleSignBps < 0 || g.SlashDoubleSignBps > 10000 ||
+		g.SlashReporterRewardBps < 0 || g.SlashReporterRewardBps > 10000 ||
+		g.DowntimeMissThresholdBps < 0 || g.DowntimeMissThresholdBps >= 10000 ||
+		g.DowntimeWindowBlocks < 0 || g.JailBlocks < 0 {
+		return errors.New("slashing params out of range (bps 0..10000, miss threshold <10000, blocks >=0)")
 	}
 	if len(g.Validators) == 0 || len(g.Validators) > types.MaxValidators {
 		return fmt.Errorf("validator count must be 1..%d", types.MaxValidators)
@@ -278,25 +336,100 @@ func (g *Genesis) Save(path string) error {
 
 // ---------- 交易 ----------
 
-// 交易类型：transfer 转账（空字符串兼容旧链数据）、stake 质押、unstake 退出解绑
+// 交易类型：transfer 转账（空字符串兼容旧链数据）、stake 质押、unstake 退出解绑、
+// evidence 双签证据举报（免手续费）、unjail 监禁期满申请回归
 const (
 	TxTransfer = "transfer"
 	TxStake    = "stake"
 	TxUnstake  = "unstake"
+	TxEvidence = "evidence"
+	TxUnjail   = "unjail"
 )
 
+// DoubleSignEvidence 双签证据：同一验证者在同一高度对两个不同区块哈希的
+// 混合双签（投票或提议均算，round 不同也算——签名消息只含高度+哈希）。
+// 两份签名都有效、哈希不同即构成不可抵赖的作恶证明。
+type DoubleSignEvidence struct {
+	Kind           string `json:"kind"` // "vote" 投票双签 / "proposal" 提议双签
+	Validator      string `json:"validator"`
+	Height         int64  `json:"height"`
+	HashA          string `json:"hash_a"`
+	HashB          string `json:"hash_b"`
+	PubKeyHex      string `json:"pubkey_hex"`       // 验证者 Ed25519 公钥
+	MLDSAPubKeyHex string `json:"mldsa_pubkey_hex"` // 验证者 ML-DSA-44 公钥
+	SigAHex        string `json:"sig_a_hex"`        // 对 HashA 的 Ed25519 签名
+	MLDSASigAHex   string `json:"mldsa_sig_a_hex"`  // 对 HashA 的 ML-DSA 签名
+	SigBHex        string `json:"sig_b_hex"`
+	MLDSASigBHex   string `json:"mldsa_sig_b_hex"`
+}
+
+// ID 证据唯一标识（与 A/B 顺序无关）：同一验证者同一高度只罚一次
+func (e *DoubleSignEvidence) ID() string {
+	return fmt.Sprintf("%s|%d", e.Validator, e.Height)
+}
+
+func (e *DoubleSignEvidence) signBytes(hash string) []byte {
+	if e.Kind == "proposal" {
+		return []byte(fmt.Sprintf("%s|v2|block|%d|%s", types.ChainID, e.Height, hash))
+	}
+	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", types.ChainID, e.Height, hash))
+}
+
+// Verify 校验双签证据本身：同验证者、同高度、哈希不同、两份混合签名都有效。
+// 不查状态（质押是否存在、是否已罚过由状态层查）。
+func (e *DoubleSignEvidence) Verify() error {
+	if e.Kind != "vote" && e.Kind != "proposal" {
+		return fmt.Errorf("bad evidence kind %q", e.Kind)
+	}
+	if e.Height <= 0 {
+		return errors.New("bad evidence height")
+	}
+	if e.HashA == "" || e.HashB == "" || e.HashA == e.HashB {
+		return errors.New("evidence hashes must differ (same hash is not double-sign)")
+	}
+	pub, err := hex.DecodeString(e.PubKeyHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return errors.New("bad evidence ed25519 pubkey")
+	}
+	mlPub, err := hex.DecodeString(e.MLDSAPubKeyHex)
+	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+		return errors.New("missing/bad evidence mldsa pubkey: hybrid signature required")
+	}
+	if AddressFromPubKeys(pub, mlPub) != e.Validator {
+		return errors.New("evidence validator address does not match hybrid pubkeys")
+	}
+	for _, side := range []struct{ hash, sigHex, mlSigHex string }{
+		{e.HashA, e.SigAHex, e.MLDSASigAHex},
+		{e.HashB, e.SigBHex, e.MLDSASigBHex},
+	} {
+		sig, err := hex.DecodeString(side.sigHex)
+		if err != nil {
+			return errors.New("bad evidence ed25519 signature encoding")
+		}
+		mlSig, err := hex.DecodeString(side.mlSigHex)
+		if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+			return errors.New("missing/bad evidence mldsa signature: hybrid signature required")
+		}
+		if !mapkcrypto.VerifyHybrid(pub, mlPub, e.signBytes(side.hash), sig, mlSig) {
+			return errors.New("evidence hybrid signature verification failed (forged or wrong height)")
+		}
+	}
+	return nil
+}
+
 type Tx struct {
-	Type           string `json:"type,omitempty"`
-	Name           string `json:"name,omitempty"` // stake 时的验证者名字（可选）
-	From           string `json:"from"`
-	To             string `json:"to,omitempty"`
-	AmountUMK      int64  `json:"amount_umk"`
-	FeeUMK         int64  `json:"fee_umk"`
-	Nonce          int64  `json:"nonce"`
-	PubKeyHex      string `json:"pubkey_hex"`       // Ed25519 公钥
-	SigHex         string `json:"sig_hex"`          // Ed25519 签名
-	MLDSAPubKeyHex string `json:"mldsa_pubkey_hex"` // ML-DSA-44 公钥
-	MLDSASigHex    string `json:"mldsa_sig_hex"`    // ML-DSA-44 签名
+	Type           string              `json:"type,omitempty"`
+	Name           string              `json:"name,omitempty"` // stake 时的验证者名字（可选）
+	From           string              `json:"from"`
+	To             string              `json:"to,omitempty"`
+	AmountUMK      int64               `json:"amount_umk"`
+	FeeUMK         int64               `json:"fee_umk"`
+	Nonce          int64               `json:"nonce"`
+	Evidence       *DoubleSignEvidence `json:"evidence,omitempty"` // evidence 交易携带的双签证据
+	PubKeyHex      string              `json:"pubkey_hex"`         // Ed25519 公钥
+	SigHex         string              `json:"sig_hex"`            // Ed25519 签名
+	MLDSAPubKeyHex string              `json:"mldsa_pubkey_hex"`   // ML-DSA-44 公钥
+	MLDSASigHex    string              `json:"mldsa_sig_hex"`      // ML-DSA-44 签名
 }
 
 func (tx *Tx) Kind() string {
@@ -314,6 +447,18 @@ func (tx *Tx) SignBytes() []byte {
 	case TxUnstake:
 		return []byte(fmt.Sprintf("%s|v2|unstake|%s|%d|%d",
 			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
+	case TxUnjail:
+		return []byte(fmt.Sprintf("%s|v2|unjail|%s|%d|%d",
+			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
+	case TxEvidence:
+		evHash := ""
+		if tx.Evidence != nil {
+			raw, _ := json.Marshal(tx.Evidence)
+			h := sha256.Sum256(raw)
+			evHash = hex.EncodeToString(h[:])
+		}
+		return []byte(fmt.Sprintf("%s|v2|evidence|%s|%s|%d|%d",
+			types.ChainID, tx.From, evHash, tx.FeeUMK, tx.Nonce))
 	default: // transfer，v2 混合签名版（域分隔含版本号，旧单签交易不兼容）
 		return []byte(fmt.Sprintf("%s|v2|tx|%s|%s|%d|%d|%d",
 			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
@@ -357,6 +502,20 @@ func SignUnstakeTx(key *KeyFile, feeUMK, nonce int64) (*Tx, error) {
 	return signTxWith(key, tx)
 }
 
+// SignUnjailTx 构造监禁期满申请回归交易（自签）
+func SignUnjailTx(key *KeyFile, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxUnjail, From: key.Address, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
+}
+
+// SignEvidenceTx 构造双签证据举报交易。免手续费（fee 可为 0）：防滥用靠
+// 证据本身必须验签通过且同一高度只罚一次，伪造证据进不了 mempool。
+// 举报人得罚没额的 10% 奖励（自己举报自己也照常）。
+func SignEvidenceTx(key *KeyFile, ev *DoubleSignEvidence, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxEvidence, From: key.Address, FeeUMK: feeUMK, Nonce: nonce, Evidence: ev}
+	return signTxWith(key, tx)
+}
+
 // VerifyBasic 校验签名、地址与公钥对应、金额与最低手续费（不查状态）
 func (tx *Tx) VerifyBasic() error {
 	switch tx.Kind() {
@@ -374,14 +533,28 @@ func (tx *Tx) VerifyBasic() error {
 		if len(tx.Name) > 64 {
 			return errors.New("validator name too long")
 		}
-	case TxUnstake:
+	case TxUnstake, TxUnjail:
 		if tx.AmountUMK != 0 {
-			return errors.New("unstake amount must be 0 (full exit)")
+			return errors.New("unstake/unjail amount must be 0")
+		}
+	case TxEvidence:
+		if tx.AmountUMK != 0 {
+			return errors.New("evidence amount must be 0")
+		}
+		if tx.Evidence == nil {
+			return errors.New("evidence tx missing evidence")
+		}
+		if err := tx.Evidence.Verify(); err != nil {
+			return err
 		}
 	default:
 		return fmt.Errorf("unknown tx type %q", tx.Type)
 	}
-	if tx.FeeUMK < types.MinFeeUMK {
+	if tx.Kind() == TxEvidence {
+		if tx.FeeUMK < 0 {
+			return errors.New("bad fee")
+		}
+	} else if tx.FeeUMK < types.MinFeeUMK {
 		return errors.New("fee below minimum 0.01 MK")
 	}
 	if tx.Nonce < 0 {
@@ -415,32 +588,41 @@ func (tx *Tx) VerifyBasic() error {
 // ---------- 区块与投票 ----------
 
 type Block struct {
-	Height           int64  `json:"height"`
-	Round            int64  `json:"round"`
-	PrevHash         string `json:"prev_hash"`
-	Timestamp        int64  `json:"timestamp_unix"`
-	Proposer         string `json:"proposer"`
-	RewardUMK        int64  `json:"reward_umk"`
-	Txs              []*Tx  `json:"txs"`
-	Hash             string `json:"hash"`
-	ProposerSig      string `json:"proposer_sig_hex"`       // Ed25519 签名
-	ProposerMLDSASig string `json:"proposer_mldsa_sig_hex"` // ML-DSA-44 签名
+	Height    int64  `json:"height"`
+	Round     int64  `json:"round"`
+	PrevHash  string `json:"prev_hash"`
+	Timestamp int64  `json:"timestamp_unix"`
+	Proposer  string `json:"proposer"`
+	RewardUMK int64  `json:"reward_umk"`
+	// PrevVoters 上一高度区块的投票者地址列表（提议者记录，含迟到投票）。
+	// 离线监禁的确定性依据：所有节点以已确认区块里这份名单记账，
+	// 不依赖本地观察。nil = 旧版区块（跳过离线记账）；新版提议者必须填写。
+	PrevVoters       []string `json:"prev_voters,omitempty"`
+	Txs              []*Tx    `json:"txs"`
+	Hash             string   `json:"hash"`
+	ProposerSig      string   `json:"proposer_sig_hex"`       // Ed25519 签名
+	ProposerMLDSASig string   `json:"proposer_mldsa_sig_hex"` // ML-DSA-44 签名
 }
 
 func (b *Block) ComputeHash() string {
+	prevVoters := b.PrevVoters
+	if len(prevVoters) == 0 {
+		prevVoters = nil // 空名单与 nil 哈希一致（JSON omitempty 往返不改变哈希）
+	}
 	txIDs := make([]string, len(b.Txs))
 	for i, tx := range b.Txs {
 		txIDs[i] = tx.ID()
 	}
 	payload, _ := json.Marshal(struct {
-		Height    int64
-		Round     int64
-		PrevHash  string
-		Timestamp int64
-		Proposer  string
-		RewardUMK int64
-		TxIDs     []string
-	}{b.Height, b.Round, b.PrevHash, b.Timestamp, b.Proposer, b.RewardUMK, txIDs})
+		Height     int64
+		Round      int64
+		PrevHash   string
+		Timestamp  int64
+		Proposer   string
+		RewardUMK  int64
+		PrevVoters []string
+		TxIDs      []string
+	}{b.Height, b.Round, b.PrevHash, b.Timestamp, b.Proposer, b.RewardUMK, prevVoters, txIDs})
 	h := sha256.Sum256(payload)
 	return hex.EncodeToString(h[:])
 }
@@ -543,6 +725,11 @@ func ValidateBlockStructure(set []GenesisValidator, b *Block) error {
 	}
 	if b.ComputeHash() != b.Hash {
 		return errors.New("block hash mismatch")
+	}
+	for i := 1; i < len(b.PrevVoters); i++ {
+		if b.PrevVoters[i-1] >= b.PrevVoters[i] {
+			return errors.New("prev_voters must be sorted and unique")
+		}
 	}
 	pub, err := hex.DecodeString(proposer.PubKeyHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {

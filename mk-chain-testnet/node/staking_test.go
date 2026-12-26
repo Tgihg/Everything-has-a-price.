@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sort"
 	"testing"
 	"time"
 
@@ -16,7 +17,21 @@ import (
 )
 
 // applyTestBlock 按当前生效集选提议者、签名并应用一个区块（单元测试用）
+// 默认上一高度全员投票（不触发离线监禁）；需要模拟离线时用 applyTestBlockPrev
 func applyTestBlock(t *testing.T, s *State, keys map[string]*KeyFile, txs ...*Tx) *Block {
+	t.Helper()
+	h := s.Height + 1
+	var prevVoters []string
+	if h > 1 {
+		for _, v := range s.ValidatorSetFor(h - 1) {
+			prevVoters = append(prevVoters, v.Address)
+		}
+		sort.Strings(prevVoters)
+	}
+	return applyTestBlockPrev(t, s, keys, prevVoters, txs...)
+}
+
+func applyTestBlockPrev(t *testing.T, s *State, keys map[string]*KeyFile, prevVoters []string, txs ...*Tx) *Block {
 	t.Helper()
 	h := s.Height + 1
 	set := s.ValidatorSetFor(h)
@@ -27,7 +42,8 @@ func applyTestBlock(t *testing.T, s *State, keys map[string]*KeyFile, txs ...*Tx
 	}
 	b := &Block{
 		Height: h, Round: 0, PrevHash: s.LastHash, Timestamp: 1766793600 + h*2,
-		Proposer: proposer.Address, RewardUMK: keeper.BlockReward(h), Txs: txs,
+		Proposer: proposer.Address, RewardUMK: keeper.BlockReward(h),
+		PrevVoters: prevVoters, Txs: txs,
 	}
 	b.Hash = b.ComputeHash()
 	edSig, mlSig, err := key.SignHybrid(b.SignBytes())

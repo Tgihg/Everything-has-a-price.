@@ -21,6 +21,11 @@ type StakeInfo struct {
 	Name            string `json:"name,omitempty"`
 	Unbonding       bool   `json:"unbonding,omitempty"`         // 已申请退出，解绑期内不参与出块/投票
 	UnbondEndHeight int64  `json:"unbond_end_height,omitempty"` // 到达该高度质押币回到可用余额
+	Jailed          bool   `json:"jailed,omitempty"`            // 离线监禁中，不参与出块/投票
+	JailEndHeight   int64  `json:"jail_end_height,omitempty"`   // 到达该高度可 unjail 申请回归
+	TotalSlashedUMK int64  `json:"total_slashed_umk,omitempty"` // 累计被罚没额
+	SignedBlocks    int64  `json:"signed_blocks,omitempty"`     // 累计投票块数（离线记账）
+	MissedBlocks    int64  `json:"missed_blocks,omitempty"`     // 累计错过投票块数
 }
 
 // PendingValSet 已排期、延迟生效的验证者集快照
@@ -42,17 +47,36 @@ type State struct {
 	UnbondingBlocks   int64                 `json:"unbonding_blocks"`
 	ValSetDelayBlocks int64                 `json:"valset_delay_blocks"`
 	TotalIssuedUMK    int64                 `json:"total_issued_umk"`
-	TotalBurnedUMK    int64                 `json:"total_burned_umk"`
+	TotalBurnedUMK    int64                 `json:"total_burned_umk"` // 含手续费销毁 + 罚没销毁
+	// ---- 罚没状态 ----
+	SlashDoubleSignBps       int64             `json:"slash_double_sign_bps"`
+	SlashReporterRewardBps   int64             `json:"slash_reporter_reward_bps"`
+	DowntimeWindowBlocks     int64             `json:"downtime_window_blocks"`
+	DowntimeMissThresholdBps int64             `json:"downtime_miss_threshold_bps"`
+	JailBlocks               int64             `json:"jail_blocks"`
+	TotalSlashedUMK          int64             `json:"total_slashed_umk,omitempty"` // 累计罚没总额（含举报奖励部分）
+	SlashedEvidence          map[string]bool   `json:"slashed_evidence,omitempty"`  // "validator|height" 已罚登记，防重复罚
+	Tombstoned               map[string]bool   `json:"tombstoned,omitempty"`        // 双签除名：永久不得再质押成为验证者
+	VoteWindow               map[string][]bool `json:"vote_window,omitempty"`       // 每验证者最近窗口投票记录（true=已投票）
+	DowntimeStarted          bool              `json:"downtime_started,omitempty"`  // 已见新版区块投票名单后，旧版 nil 名单不再接受
 }
 
 func GenesisState(g *Genesis) *State {
 	s := &State{
 		Height: 0, LastHash: "genesis",
 		Balances: map[string]int64{}, Nonces: map[string]int64{},
-		Stakes:            map[string]*StakeInfo{},
-		GenesisSet:        g.SortedValidators(),
-		UnbondingBlocks:   g.UnbondingPeriod(),
-		ValSetDelayBlocks: g.ValSetDelay(),
+		Stakes:                   map[string]*StakeInfo{},
+		GenesisSet:               g.SortedValidators(),
+		UnbondingBlocks:          g.UnbondingPeriod(),
+		ValSetDelayBlocks:        g.ValSetDelay(),
+		SlashDoubleSignBps:       g.SlashDoubleSignRate(),
+		SlashReporterRewardBps:   g.SlashReporterRewardRate(),
+		DowntimeWindowBlocks:     g.DowntimeWindow(),
+		DowntimeMissThresholdBps: g.DowntimeMissThreshold(),
+		JailBlocks:               g.JailPeriod(),
+		SlashedEvidence:          map[string]bool{},
+		Tombstoned:               map[string]bool{},
+		VoteWindow:               map[string][]bool{},
 	}
 	for addr, amt := range g.Allocations {
 		s.Balances[addr] += amt
@@ -81,6 +105,18 @@ func (s *State) Clone() *State {
 		cp := *v
 		c.Stakes[k] = &cp
 	}
+	c.SlashedEvidence = make(map[string]bool, len(s.SlashedEvidence))
+	for k, v := range s.SlashedEvidence {
+		c.SlashedEvidence[k] = v
+	}
+	c.Tombstoned = make(map[string]bool, len(s.Tombstoned))
+	for k, v := range s.Tombstoned {
+		c.Tombstoned[k] = v
+	}
+	c.VoteWindow = make(map[string][]bool, len(s.VoteWindow))
+	for k, v := range s.VoteWindow {
+		c.VoteWindow[k] = append([]bool{}, v...)
+	}
 	c.GenesisSet = append([]GenesisValidator{}, s.GenesisSet...)
 	c.PendingSets = make([]PendingValSet, len(s.PendingSets))
 	for i, p := range s.PendingSets {
@@ -104,8 +140,9 @@ func (s *State) ValidatorSetFor(height int64) []GenesisValidator {
 	return set
 }
 
-// CandidateSet 由当前质押状态计算候选活跃集：未解绑、质押 >= 12000 MK，
-// 按质押额降序（同额按地址升序）取前 105；返回集按地址排序（轮转用）。
+// CandidateSet 由当前质押状态计算候选活跃集：未解绑、未监禁、未除名、
+// 质押 >= 12000 MK，按质押额降序（同额按地址升序）取前 105；
+// 返回集按地址排序（轮转用）。
 func (s *State) CandidateSet() []GenesisValidator {
 	type cand struct {
 		addr string
@@ -113,7 +150,7 @@ func (s *State) CandidateSet() []GenesisValidator {
 	}
 	var cands []cand
 	for addr, st := range s.Stakes {
-		if st.Unbonding || st.AmountUMK < types.ValidatorMinStakeUMK {
+		if st.Unbonding || st.Jailed || s.Tombstoned[addr] || st.AmountUMK < types.ValidatorMinStakeUMK {
 			continue
 		}
 		cands = append(cands, cand{addr, st})
@@ -200,6 +237,9 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 			return errors.New("insufficient balance")
 		}
 	case TxStake:
+		if s.Tombstoned[tx.From] {
+			return errors.New("validator tombstoned for double-signing, cannot stake again")
+		}
 		if st, ok := s.Stakes[tx.From]; ok && st.Unbonding {
 			return errors.New("account is unbonding, cannot stake until unbonding completes")
 		}
@@ -217,6 +257,38 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 		if s.Balances[tx.From] < tx.FeeUMK {
 			return errors.New("insufficient balance for fee")
 		}
+	case TxUnjail:
+		st, ok := s.Stakes[tx.From]
+		if !ok || !st.Jailed {
+			return errors.New("validator is not jailed")
+		}
+		if s.Height+1 < st.JailEndHeight {
+			return fmt.Errorf("jail not over until height %d", st.JailEndHeight)
+		}
+		if st.Unbonding {
+			return errors.New("validator is unbonding, cannot unjail")
+		}
+		if s.Balances[tx.From] < tx.FeeUMK {
+			return errors.New("insufficient balance for fee")
+		}
+	case TxEvidence:
+		ev := tx.Evidence
+		if ev.Height > s.Height+1 {
+			return errors.New("evidence height in the future")
+		}
+		if s.SlashedEvidence[ev.ID()] {
+			return errors.New("evidence already slashed for this validator and height")
+		}
+		st, ok := s.Stakes[ev.Validator]
+		if !ok || st.AmountUMK <= 0 {
+			return errors.New("evidence validator has no stake to slash (too late or never staked)")
+		}
+		if st.PubKeyHex != ev.PubKeyHex || st.MLDSAPubHex != ev.MLDSAPubKeyHex {
+			return errors.New("evidence pubkeys do not match validator stake entry")
+		}
+		if s.Balances[tx.From] < tx.FeeUMK {
+			return errors.New("insufficient balance for fee")
+		}
 	}
 	return nil
 }
@@ -227,9 +299,14 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 	if err := s.CheckTxAgainst(tx); err != nil {
 		return err
 	}
-	valFee, burn, err := keeper.SplitFee(tx.FeeUMK)
-	if err != nil {
-		return err
+	// evidence 交易免手续费（fee 可为 0）；其余交易手续费 90/10 分账
+	var valFee, burn int64
+	if tx.FeeUMK > 0 {
+		var err error
+		valFee, burn, err = keeper.SplitFee(tx.FeeUMK)
+		if err != nil {
+			return err
+		}
 	}
 	switch tx.Kind() {
 	case TxTransfer:
@@ -253,10 +330,111 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 		st := s.Stakes[tx.From]
 		st.Unbonding = true
 		st.UnbondEndHeight = blockHeight + s.UnbondingBlocks
+		st.Jailed = false
+		st.JailEndHeight = 0
+		delete(s.VoteWindow, tx.From)
+	case TxUnjail:
+		s.Balances[tx.From] -= tx.FeeUMK
+		st := s.Stakes[tx.From]
+		st.Jailed = false
+		st.JailEndHeight = 0
+		// 清空离线窗口，回归后重新统计，避免刚回来就因旧记录再被监禁
+		delete(s.VoteWindow, tx.From)
+	case TxEvidence:
+		s.Balances[tx.From] -= tx.FeeUMK
+		ev := tx.Evidence
+		st := s.Stakes[ev.Validator]
+		slash := st.AmountUMK * s.SlashDoubleSignBps / 10000
+		if slash <= 0 {
+			return errors.New("slash amount is zero")
+		}
+		reward := slash * s.SlashReporterRewardBps / 10000
+		st.AmountUMK -= slash
+		st.TotalSlashedUMK += slash
+		s.TotalSlashedUMK += slash
+		s.Balances[tx.From] += reward      // 举报奖励 10%（自己举报自己也照常）
+		s.TotalBurnedUMK += slash - reward // 其余 90% 销毁
+		s.SlashedEvidence[ev.ID()] = true
+		s.Tombstoned[ev.Validator] = true // 除名：永久不得再成为验证者
+		// 立即排除出候选集；活跃集按现有延迟机制在 blockHeight+delay 生效移除。
+		// 剩余质押进入解绑期（已在解绑则保留原结束高度）。
+		if !st.Unbonding {
+			st.Unbonding = true
+			st.UnbondEndHeight = blockHeight + s.UnbondingBlocks
+		}
+		st.Jailed = false
+		st.JailEndHeight = 0
+		delete(s.VoteWindow, ev.Validator)
 	}
 	s.Balances[proposer] += valFee
 	s.TotalBurnedUMK += burn
 	s.Nonces[tx.From]++
+	return nil
+}
+
+// accountDowntime 按区块记录的上一高度投票名单做离线记账与监禁判定。
+// 确定性：名单写在已确认区块里（提议者记录、含迟到投票），所有节点
+// 基于同一份名单得出一致结论，不靠本地时钟或本地观察。
+// 规则：验证者在最近 DowntimeWindowBlocks 个其所在集的区块中，
+// 错过投票比例 > 阈值（默认窗口 1000 块、>50%）则监禁 JailBlocks 块
+// （默认 1 天），不罚没——离线多为运维故障，罚没留给双签等作恶。
+// 窗口未填满不判定（新验证者有观察期）。监禁期满需 unjail 自签回归。
+func (s *State) accountDowntime(b *Block) error {
+	if b.Height <= 1 {
+		return nil
+	}
+	if b.PrevVoters == nil {
+		if s.DowntimeStarted {
+			return errors.New("block missing prev_voters (downtime accounting requires it)")
+		}
+		return nil // 旧版区块兼容：跳过记账
+	}
+	s.DowntimeStarted = true
+	prevSet := s.ValidatorSetFor(b.Height - 1)
+	voted := make(map[string]bool, len(b.PrevVoters))
+	for _, addr := range b.PrevVoters {
+		if !SetContains(prevSet, addr) {
+			return fmt.Errorf("prev_voter %s not in validator set for height %d", addr, b.Height-1)
+		}
+		voted[addr] = true
+	}
+	if s.VoteWindow == nil {
+		s.VoteWindow = map[string][]bool{}
+	}
+	for _, v := range prevSet {
+		signed := voted[v.Address]
+		win := append(s.VoteWindow[v.Address], signed)
+		if int64(len(win)) > s.DowntimeWindowBlocks {
+			win = win[int64(len(win))-s.DowntimeWindowBlocks:]
+		}
+		s.VoteWindow[v.Address] = win
+		st, ok := s.Stakes[v.Address]
+		if !ok {
+			continue
+		}
+		if signed {
+			st.SignedBlocks++
+		} else {
+			st.MissedBlocks++
+		}
+		if st.Unbonding || st.Jailed || s.Tombstoned[v.Address] {
+			continue
+		}
+		if int64(len(win)) < s.DowntimeWindowBlocks {
+			continue // 窗口未满，观察期
+		}
+		missed := int64(0)
+		for _, ok := range win {
+			if !ok {
+				missed++
+			}
+		}
+		if missed*10000 > s.DowntimeWindowBlocks*s.DowntimeMissThresholdBps {
+			st.Jailed = true
+			st.JailEndHeight = b.Height + s.JailBlocks
+			delete(s.VoteWindow, v.Address) // 回归后重新统计
+		}
+	}
 	return nil
 }
 
@@ -289,6 +467,9 @@ func (s *State) ValidateAndApplyBlock(b *Block) error {
 		if err := trial.applyTx(tx, b.Proposer, b.Height); err != nil {
 			return fmt.Errorf("tx %s: %w", tx.ID()[:8], err)
 		}
+	}
+	if err := trial.accountDowntime(b); err != nil {
+		return err
 	}
 	trial.Balances[b.Proposer] += b.RewardUMK
 	trial.TotalIssuedUMK += b.RewardUMK

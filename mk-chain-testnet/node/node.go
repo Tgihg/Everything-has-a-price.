@@ -81,6 +81,9 @@ type Node struct {
 	txIndex     map[string]*txIndexEntry    // 已确认交易索引，启动时由区块重建、确认时增量更新
 	proposals   map[string]*Block           // blockHash -> block（当前高度）
 	votes       map[string]map[string]*Vote // blockHash -> voter -> vote
+	lastVotes   map[string]*Vote            // 最新已确认区块的投票（下一块写入 prev_voters）
+	voteHist    map[string]*Vote            // "height|voter" -> 首见投票（双签检测）
+	propHist    map[string]*Block           // "height|proposer" -> 首见提议（双签检测）
 	votedHeight int64
 	votedHash   string
 	round       int64
@@ -120,12 +123,22 @@ func NewNode(cfg Config) (*Node, error) {
 		state: state, blocks: blocks, txIndex: map[string]*txIndexEntry{},
 		mempool: map[string]*Tx{}, proposals: map[string]*Block{},
 		votes: map[string]map[string]*Vote{}, proposed: map[string]bool{},
+		lastVotes: map[string]*Vote{}, voteHist: map[string]*Vote{}, propHist: map[string]*Block{},
 		seen: map[string]bool{}, peers: map[*peerConn]bool{},
 		heightStart: time.Now(), done: make(chan struct{}),
 	}
 	for _, cb := range blocks {
 		for _, tx := range cb.Block.Txs {
 			n.txIndex[tx.ID()] = &txIndexEntry{height: cb.Block.Height, tx: tx}
+		}
+		for _, v := range cb.Votes {
+			n.voteHist[fmt.Sprintf("%d|%s", v.Height, v.Voter)] = v
+		}
+		n.propHist[fmt.Sprintf("%d|%s", cb.Block.Height, cb.Block.Proposer)] = cb.Block
+	}
+	if len(blocks) > 0 {
+		for _, v := range blocks[len(blocks)-1].Votes {
+			n.lastVotes[v.Voter] = v
 		}
 	}
 	return n, nil
@@ -487,10 +500,30 @@ func (n *Node) propose(height, round int64) {
 			txs = append(txs, tx)
 		}
 	}
+	// 上一高度投票名单写入本块（离线记账的确定性依据，含迟到投票）
+	prevVoters := []string{}
+	if height > 1 {
+		seen := map[string]bool{}
+		for voter := range n.lastVotes {
+			seen[voter] = true
+		}
+		if len(seen) == 0 && len(n.blocks) > 0 {
+			for _, v := range n.blocks[len(n.blocks)-1].Votes {
+				seen[v.Voter] = true
+			}
+		}
+		for voter := range seen {
+			prevVoters = append(prevVoters, voter)
+		}
+		sort.Strings(prevVoters)
+		if len(prevVoters) == 0 {
+			prevVoters = nil // 与 JSON 往返后的形态一致，避免各节点记账分歧
+		}
+	}
 	b := &Block{
 		Height: height, Round: round, PrevHash: n.state.LastHash,
 		Timestamp: time.Now().Unix(), Proposer: n.ID(),
-		RewardUMK: keeper.BlockReward(height), Txs: txs,
+		RewardUMK: keeper.BlockReward(height), PrevVoters: prevVoters, Txs: txs,
 	}
 	b.Hash = b.ComputeHash()
 	edSig, mlSig, err := n.cfg.Key.SignHybrid(b.SignBytes())
@@ -510,6 +543,7 @@ func (n *Node) propose(height, round int64) {
 }
 
 func (n *Node) onProposal(b *Block, from *peerConn) {
+	n.recordProposalForEvidence(b)
 	n.mu.Lock()
 	tip := n.state.Height
 	if b.Height > tip+1 {
@@ -558,8 +592,109 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 	n.onVote(v)
 }
 
-func (n *Node) onVote(v *Vote) {
+// ---------- 双签检测与证据自动提交 ----------
+
+// nextNonceLocked 本节点下一笔交易的 nonce（考虑 mempool 中自己未确认的交易）
+func (n *Node) nextNonceLocked() int64 {
+	next := n.state.Nonces[n.ID()]
+	for _, tx := range n.mempool {
+		if tx.From == n.ID() && tx.Nonce >= next {
+			next = tx.Nonce + 1
+		}
+	}
+	return next
+}
+
+// submitEvidenceLocked 构造免手续费证据交易并广播（调用方持锁时先收集，锁外提交）
+func (n *Node) submitEvidence(ev *DoubleSignEvidence) {
+	if err := ev.Verify(); err != nil {
+		return
+	}
 	n.mu.Lock()
+	if n.state.SlashedEvidence[ev.ID()] {
+		n.mu.Unlock()
+		return
+	}
+	for _, tx := range n.mempool {
+		if tx.Kind() == TxEvidence && tx.Evidence != nil && tx.Evidence.ID() == ev.ID() {
+			n.mu.Unlock()
+			return // 已有证据在 mempool
+		}
+	}
+	nonce := n.nextNonceLocked()
+	n.mu.Unlock()
+	tx, err := SignEvidenceTx(n.cfg.Key, ev, 0, nonce)
+	if err != nil {
+		n.logger.Printf("构造证据交易失败: %v", err)
+		return
+	}
+	n.logger.Printf("⚠️ 检测到双签 validator=%s height=%d kind=%s，提交证据举报（免手续费）",
+		ev.Validator, ev.Height, ev.Kind)
+	if err := n.SubmitTx(tx); err != nil {
+		n.logger.Printf("提交证据交易失败: %v", err)
+	}
+}
+
+// recordVoteForEvidence 记录投票并检测同高度冲突投票（双签）
+func (n *Node) recordVoteForEvidence(v *Vote) {
+	key := fmt.Sprintf("%d|%s", v.Height, v.Voter)
+	n.mu.Lock()
+	prev, ok := n.voteHist[key]
+	if !ok {
+		n.voteHist[key] = v
+	}
+	n.mu.Unlock()
+	if ok && prev.BlockHash != v.BlockHash {
+		n.submitEvidence(&DoubleSignEvidence{
+			Kind: "vote", Validator: v.Voter, Height: v.Height,
+			HashA: prev.BlockHash, HashB: v.BlockHash,
+			PubKeyHex: v.PubKeyHex, MLDSAPubKeyHex: v.MLDSAPubKeyHex,
+			SigAHex: prev.SigHex, MLDSASigAHex: prev.MLDSASigHex,
+			SigBHex: v.SigHex, MLDSASigBHex: v.MLDSASigHex,
+		})
+	}
+}
+
+// recordProposalForEvidence 记录提议并检测同高度冲突提议（双签）
+func (n *Node) recordProposalForEvidence(b *Block) {
+	key := fmt.Sprintf("%d|%s", b.Height, b.Proposer)
+	n.mu.Lock()
+	prev, ok := n.propHist[key]
+	if !ok {
+		n.propHist[key] = b
+	}
+	// 提议者公钥取自质押记录/创世集（证据验签需要）
+	var pubHex, mlPubHex string
+	if st, exists := n.state.Stakes[b.Proposer]; exists {
+		pubHex, mlPubHex = st.PubKeyHex, st.MLDSAPubHex
+	} else {
+		for _, gv := range n.cfg.Genesis.Validators {
+			if gv.Address == b.Proposer {
+				pubHex, mlPubHex = gv.PubKeyHex, gv.MLDSAPubHex
+			}
+		}
+	}
+	n.mu.Unlock()
+	if ok && prev.Hash != b.Hash && pubHex != "" {
+		n.submitEvidence(&DoubleSignEvidence{
+			Kind: "proposal", Validator: b.Proposer, Height: b.Height,
+			HashA: prev.Hash, HashB: b.Hash,
+			PubKeyHex: pubHex, MLDSAPubKeyHex: mlPubHex,
+			SigAHex: prev.ProposerSig, MLDSASigAHex: prev.ProposerMLDSASig,
+			SigBHex: b.ProposerSig, MLDSASigBHex: b.ProposerMLDSASig,
+		})
+	}
+}
+
+func (n *Node) onVote(v *Vote) {
+	n.recordVoteForEvidence(v)
+	// 迟到投票：已确认区块的投票也记录，供下一块 prev_voters 名单使用
+	n.mu.Lock()
+	if v.Height == n.state.Height && v.BlockHash == n.state.LastHash {
+		if _, ok := n.lastVotes[v.Voter]; !ok {
+			n.lastVotes[v.Voter] = v
+		}
+	}
 	if v.Height != n.state.Height+1 {
 		n.mu.Unlock()
 		return
@@ -627,6 +762,85 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 		delete(n.mempool, tx.ID())
 		n.txIndex[tx.ID()] = &txIndexEntry{height: cb.Block.Height, tx: tx}
 	}
+	// 记录本块投票（下一块 prev_voters 名单 + 双签检测历史）
+	n.lastVotes = map[string]*Vote{}
+	var evidences []*DoubleSignEvidence
+	recordVote := func(v *Vote) {
+		key := fmt.Sprintf("%d|%s", v.Height, v.Voter)
+		if prev, ok := n.voteHist[key]; ok && prev.BlockHash != v.BlockHash {
+			evidences = append(evidences, &DoubleSignEvidence{
+				Kind: "vote", Validator: v.Voter, Height: v.Height,
+				HashA: prev.BlockHash, HashB: v.BlockHash,
+				PubKeyHex: v.PubKeyHex, MLDSAPubKeyHex: v.MLDSAPubKeyHex,
+				SigAHex: prev.SigHex, MLDSASigAHex: prev.MLDSASigHex,
+				SigBHex: v.SigHex, MLDSASigBHex: v.MLDSASigHex,
+			})
+		} else if !ok {
+			n.voteHist[key] = v
+		}
+	}
+	for _, v := range cb.Votes {
+		n.lastVotes[v.Voter] = v
+		recordVote(v)
+	}
+	for _, v := range n.votes[cb.Block.Hash] {
+		if _, ok := n.lastVotes[v.Voter]; !ok {
+			n.lastVotes[v.Voter] = v
+		}
+		recordVote(v)
+	}
+	if prev, ok := n.propHist[fmt.Sprintf("%d|%s", cb.Block.Height, cb.Block.Proposer)]; ok && prev.Hash != cb.Block.Hash {
+		if st, exists := n.state.Stakes[cb.Block.Proposer]; exists {
+			evidences = append(evidences, &DoubleSignEvidence{
+				Kind: "proposal", Validator: cb.Block.Proposer, Height: cb.Block.Height,
+				HashA: prev.Hash, HashB: cb.Block.Hash,
+				PubKeyHex: st.PubKeyHex, MLDSAPubKeyHex: st.MLDSAPubHex,
+				SigAHex: prev.ProposerSig, MLDSASigAHex: prev.ProposerMLDSASig,
+				SigBHex: cb.Block.ProposerSig, MLDSASigBHex: cb.Block.ProposerMLDSASig,
+			})
+		}
+	} else if !ok {
+		n.propHist[fmt.Sprintf("%d|%s", cb.Block.Height, cb.Block.Proposer)] = cb.Block
+	}
+	if len(evidences) > 0 {
+		go func() {
+			for _, ev := range evidences {
+				n.submitEvidence(ev)
+			}
+		}()
+	}
+	// 清理失效 mempool 交易（nonce 已过、证据已罚、unjail 条件消失），
+	// 避免失效交易堵住同一账户后续交易的 nonce
+	for id, tx := range n.mempool {
+		if tx.Nonce < n.state.Nonces[tx.From] {
+			delete(n.mempool, id)
+			continue
+		}
+		switch tx.Kind() {
+		case TxEvidence:
+			if tx.Evidence == nil || n.state.SlashedEvidence[tx.Evidence.ID()] {
+				delete(n.mempool, id)
+			}
+		case TxUnjail:
+			if st, ok := n.state.Stakes[tx.From]; !ok || !st.Jailed {
+				delete(n.mempool, id)
+			}
+		}
+	}
+	// 修剪双签检测历史（只留最近 10000 块）
+	if cb.Block.Height%1000 == 0 {
+		cutoff := cb.Block.Height - 10000
+		for key, v := range n.voteHist {
+			if v.Height < cutoff {
+				delete(n.voteHist, key)
+			}
+		}
+		for key, b := range n.propHist {
+			if b.Height < cutoff {
+				delete(n.propHist, key)
+			}
+		}
+	}
 	// 清理旧高度的提议/投票，重置轮次
 	n.proposals = map[string]*Block{}
 	n.votes = map[string]map[string]*Vote{}
@@ -658,6 +872,9 @@ func (n *Node) addToMempool(tx *Tx) error {
 		return errors.New("insufficient balance")
 	}
 	if tx.Kind() == TxStake {
+		if n.state.Tombstoned[tx.From] {
+			return errors.New("validator tombstoned for double-signing")
+		}
 		if st, ok := n.state.Stakes[tx.From]; ok && st.Unbonding {
 			return errors.New("account is unbonding")
 		}
@@ -666,6 +883,31 @@ func (n *Node) addToMempool(tx *Tx) error {
 		st, ok := n.state.Stakes[tx.From]
 		if !ok || st.AmountUMK <= 0 || st.Unbonding {
 			return errors.New("no active stake to unstake")
+		}
+	}
+	if tx.Kind() == TxUnjail {
+		st, ok := n.state.Stakes[tx.From]
+		if !ok || !st.Jailed || st.Unbonding {
+			return errors.New("validator is not jailed")
+		}
+		if n.state.Height+1 < st.JailEndHeight {
+			return fmt.Errorf("jail not over until height %d", st.JailEndHeight)
+		}
+	}
+	if tx.Kind() == TxEvidence {
+		ev := tx.Evidence
+		if ev.Height > n.state.Height+1 {
+			return errors.New("evidence height in the future")
+		}
+		if n.state.SlashedEvidence[ev.ID()] {
+			return errors.New("evidence already slashed for this validator and height")
+		}
+		st, ok := n.state.Stakes[ev.Validator]
+		if !ok || st.AmountUMK <= 0 {
+			return errors.New("evidence validator has no stake to slash")
+		}
+		if st.PubKeyHex != ev.PubKeyHex || st.MLDSAPubHex != ev.MLDSAPubKeyHex {
+			return errors.New("evidence pubkeys do not match validator stake entry")
 		}
 	}
 	n.mempool[tx.ID()] = tx

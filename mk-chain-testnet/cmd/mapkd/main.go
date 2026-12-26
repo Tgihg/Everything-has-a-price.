@@ -9,6 +9,10 @@
 //	mapkd send --key team.json --to mapk1... --amount-mk 1.5 --node http://127.0.0.1:27656
 //	mapkd stake --key val5.json --amount-mk 12000 --name val5 --node http://127.0.0.1:27656
 //	mapkd unstake --key val5.json --node http://127.0.0.1:27656
+//	mapkd unjail --key val5.json --node http://127.0.0.1:27656        监禁期满申请回归
+//	mapkd evidence --key reporter.json --evidence ev.json --node ...  提交双签证据（免手续费）
+//	mapkd send-vote --key val.json --peer 127.0.0.1:26656 --height N --hash HEX
+//	                                                                  测试工具：向节点发送一笔签名投票
 //	mapkd status --node http://127.0.0.1:27656
 //	mapkd balance --address mapk1... --node http://127.0.0.1:27656
 //	mapkd run [blocks] [fast]                               旧单机模拟演示
@@ -21,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,6 +58,12 @@ func main() {
 		err = cmdStake(os.Args[2:])
 	case "unstake":
 		err = cmdUnstake(os.Args[2:])
+	case "unjail":
+		err = cmdUnjail(os.Args[2:])
+	case "evidence":
+		err = cmdEvidence(os.Args[2:])
+	case "send-vote":
+		err = cmdSendVote(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
 	case "balance":
@@ -72,7 +83,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|status|balance|run|init> [参数]")
+	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|unjail|evidence|send-vote|status|balance|run|init> [参数]")
 	fmt.Println("详见 README.md")
 }
 
@@ -82,6 +93,11 @@ func cmdInitTestnet(args []string) error {
 	nVal := fs.Int("validators", 4, "验证者数量（1..105）")
 	unbonding := fs.Int64("unbonding-blocks", 0, "退出解绑期块数（0=默认7天=302400块；测试可用小值）")
 	valsetDelay := fs.Int64("valset-delay-blocks", 0, "验证者集变更延迟生效块数（0=默认10块）")
+	slashBps := fs.Int64("slash-double-sign-bps", 0, "双签罚没比例基点（0=默认500=5%）")
+	reporterBps := fs.Int64("slash-reporter-reward-bps", 0, "举报奖励占罚没额基点（0=默认1000=10%）")
+	downtimeWindow := fs.Int64("downtime-window-blocks", 0, "离线统计窗口块数（0=默认1000；测试可用小值）")
+	downtimeThreshold := fs.Int64("downtime-miss-threshold-bps", 0, "离线错过比例阈值基点（0=默认5000=>50%）")
+	jailBlocks := fs.Int64("jail-blocks", 0, "离线监禁块数（0=默认43200=1天；测试可用小值）")
 	fs.Parse(args)
 	if *nVal < 1 || *nVal > types.MaxValidators {
 		return fmt.Errorf("validators must be 1..%d", types.MaxValidators)
@@ -92,9 +108,14 @@ func cmdInitTestnet(args []string) error {
 	}
 	genesis := &node.Genesis{
 		ChainID: types.ChainID, ChainName: types.ChainName,
-		Allocations:       map[string]int64{},
-		UnbondingBlocks:   *unbonding,
-		ValSetDelayBlocks: *valsetDelay,
+		Allocations:              map[string]int64{},
+		UnbondingBlocks:          *unbonding,
+		ValSetDelayBlocks:        *valsetDelay,
+		SlashDoubleSignBps:       *slashBps,
+		SlashReporterRewardBps:   *reporterBps,
+		DowntimeWindowBlocks:     *downtimeWindow,
+		DowntimeMissThresholdBps: *downtimeThreshold,
+		JailBlocks:               *jailBlocks,
 	}
 	for i := 1; i <= *nVal; i++ {
 		name := fmt.Sprintf("val%d", i)
@@ -388,6 +409,115 @@ func cmdUnstake(args []string) error {
 		tx.ID(), tx.From, *feeMK, tx.Nonce)
 	fmt.Println("提示: 进入解绑期后不再出块/投票，期满质押币回到可用余额（解绑期见 /validators）")
 	return submitTx(*nodeURL, tx)
+}
+
+func cmdUnjail(args []string) error {
+	fs := flag.NewFlagSet("unjail", flag.ExitOnError)
+	keyPath := fs.String("key", "", "被监禁验证者密钥文件")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" {
+		return fmt.Errorf("--key required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignUnjailTx(key, fee, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("unjail 交易已提交 tx_id=%s from=%s fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, *feeMK, tx.Nonce)
+	fmt.Println("提示: 监禁期满且质押仍 >= 12000 MK 才会回归活跃集（集变更延迟生效）")
+	return submitTx(*nodeURL, tx)
+}
+
+// cmdEvidence 手动提交双签证据（节点检测到双签时会自动提交，此命令供手动举报）。
+// 证据文件为 DoubleSignEvidence 的 JSON。免手续费，举报人得罚没额 10%。
+func cmdEvidence(args []string) error {
+	fs := flag.NewFlagSet("evidence", flag.ExitOnError)
+	keyPath := fs.String("key", "", "举报人密钥文件")
+	evPath := fs.String("evidence", "", "双签证据 JSON 文件")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *evPath == "" {
+		return fmt.Errorf("--key, --evidence required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(*evPath)
+	if err != nil {
+		return err
+	}
+	var ev node.DoubleSignEvidence
+	if err := json.Unmarshal(raw, &ev); err != nil {
+		return err
+	}
+	if err := ev.Verify(); err != nil {
+		return fmt.Errorf("证据验签失败: %w", err)
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := node.SignEvidenceTx(key, &ev, 0, nonce)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("证据交易已提交 tx_id=%s reporter=%s validator=%s height=%d kind=%s（免手续费）\n",
+		tx.ID(), tx.From, ev.Validator, ev.Height, ev.Kind)
+	return submitTx(*nodeURL, tx)
+}
+
+// cmdSendVote 测试工具：向某节点 P2P 端口发送一笔本密钥签名的投票。
+// ⚠️ 用验证者密钥对同一高度签两个不同哈希 = 双签，会被罚没 5% 并除名，
+// 仅供测试网演练罚没流程，勿在正式验证者密钥上使用。
+func cmdSendVote(args []string) error {
+	fs := flag.NewFlagSet("send-vote", flag.ExitOnError)
+	keyPath := fs.String("key", "", "投票者密钥文件")
+	peer := fs.String("peer", "", "目标节点 P2P 地址，如 127.0.0.1:26656")
+	height := fs.Int64("height", 0, "投票高度")
+	hash := fs.String("hash", "", "投票的区块哈希（hex）")
+	fs.Parse(args)
+	if *keyPath == "" || *peer == "" || *height <= 0 || *hash == "" {
+		return fmt.Errorf("--key, --peer, --height, --hash required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	v := &node.Vote{Height: *height, BlockHash: *hash, Voter: key.Address,
+		PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex}
+	edSig, mlSig, err := key.SignHybrid(v.SignBytes())
+	if err != nil {
+		return err
+	}
+	v.SigHex, v.MLDSASigHex = edSig, mlSig
+	payload, _ := json.Marshal(v)
+	env, _ := json.Marshal(map[string]any{"type": "vote", "from": key.Address, "payload": json.RawMessage(payload)})
+	conn, err := net.DialTimeout("tcp", *peer, 3*time.Second)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.Write(append(env, '\n')); err != nil {
+		return err
+	}
+	fmt.Printf("投票已发送 voter=%s height=%d hash=%s -> %s\n", key.Address, *height, *hash, *peer)
+	time.Sleep(300 * time.Millisecond) // 等对端处理完再断开
+	return nil
 }
 
 func cmdStatus(args []string) error {

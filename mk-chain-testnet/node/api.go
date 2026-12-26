@@ -120,8 +120,11 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	activeSet := n.state.ValidatorSetFor(n.state.Height + 1)
-	candidates, unbonding := 0, 0
+	candidates, unbonding, jailed := 0, 0, 0
 	for addr, st := range n.state.Stakes {
+		if st.Jailed {
+			jailed++
+		}
 		if st.Unbonding {
 			unbonding++
 		} else if st.AmountUMK >= types.ValidatorMinStakeUMK && !SetContains(activeSet, addr) {
@@ -132,14 +135,21 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"chain_id": n.cfg.Genesis.ChainID, "chain_name": n.cfg.Genesis.ChainName,
 		"node": n.cfg.Key.Name, "address": n.ID(),
 		"validator": SetContains(activeSet, n.ID()), "height": n.state.Height, "last_hash": n.state.LastHash,
-		"validators": len(activeSet), "candidates": candidates, "unbonding": unbonding,
+		"validators": len(activeSet), "candidates": candidates, "unbonding": unbonding, "jailed": jailed,
 		"unbonding_blocks": n.state.UnbondingBlocks, "valset_delay_blocks": n.state.ValSetDelayBlocks,
-		"peers":              len(n.peers),
-		"mempool":            len(n.mempool),
-		"total_issued_umk":   n.state.TotalIssuedUMK,
-		"total_issued_mk":    formatMK(n.state.TotalIssuedUMK),
-		"total_burned_umk":   n.state.TotalBurnedUMK,
-		"total_burned_mk":    formatMK(n.state.TotalBurnedUMK),
+		"peers":             len(n.peers),
+		"mempool":           len(n.mempool),
+		"total_issued_umk":  n.state.TotalIssuedUMK,
+		"total_issued_mk":   formatMK(n.state.TotalIssuedUMK),
+		"total_burned_umk":  n.state.TotalBurnedUMK,
+		"total_burned_mk":   formatMK(n.state.TotalBurnedUMK),
+		"total_slashed_umk": n.state.TotalSlashedUMK,
+		"total_slashed_mk":  formatMK(n.state.TotalSlashedUMK),
+		"slashing": map[string]any{
+			"double_sign_bps": n.state.SlashDoubleSignBps, "reporter_reward_bps": n.state.SlashReporterRewardBps,
+			"downtime_window_blocks": n.state.DowntimeWindowBlocks, "downtime_miss_threshold_bps": n.state.DowntimeMissThresholdBps,
+			"jail_blocks": n.state.JailBlocks,
+		},
 		"block_time_seconds": types.BlockTimeSeconds,
 		"min_fee_umk":        types.MinFeeUMK,
 	})
@@ -207,8 +217,14 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 		StakeMK         string `json:"stake_mk"`
 		BalanceUMK      int64  `json:"balance_umk"`
 		BalanceMK       string `json:"balance_mk"`
-		Status          string `json:"status"` // active 活跃 / candidate 候选等待 / staking 质押未达门槛 / unbonding 解绑中
+		Status          string `json:"status"` // active 活跃 / candidate 候选等待 / staking 质押未达门槛 / unbonding 解绑中 / jailed 监禁中
 		UnbondEndHeight int64  `json:"unbond_end_height,omitempty"`
+		JailEndHeight   int64  `json:"jail_end_height,omitempty"`
+		TotalSlashedUMK int64  `json:"total_slashed_umk,omitempty"`
+		TotalSlashedMK  string `json:"total_slashed_mk,omitempty"`
+		Tombstoned      bool   `json:"tombstoned,omitempty"`
+		SignedBlocks    int64  `json:"signed_blocks,omitempty"`
+		MissedBlocks    int64  `json:"missed_blocks,omitempty"`
 	}
 	view := func(addr string, st *StakeInfo, status string) valView {
 		bal := n.state.Balances[addr]
@@ -216,26 +232,42 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 			Name: st.Name, Address: addr, PubKeyHex: st.PubKeyHex, MLDSAPubHex: st.MLDSAPubHex,
 			StakeUMK: st.AmountUMK, StakeMK: formatMK(st.AmountUMK),
 			BalanceUMK: bal, BalanceMK: formatMK(bal),
-			Status: status, UnbondEndHeight: st.UnbondEndHeight,
+			Status: status, UnbondEndHeight: st.UnbondEndHeight, JailEndHeight: st.JailEndHeight,
+			TotalSlashedUMK: st.TotalSlashedUMK, TotalSlashedMK: formatMK(st.TotalSlashedUMK),
+			Tombstoned:   n.state.Tombstoned[addr],
+			SignedBlocks: st.SignedBlocks, MissedBlocks: st.MissedBlocks,
 		}
 	}
-	// 活跃集 = 下一高度生效集
+	// 活跃集 = 下一高度生效集。监禁/解绑中的验证者在集变更延迟期内
+	// 可能仍在活跃集里，状态优先显示 jailed/unbonding 并单列。
 	activeSet := n.state.ValidatorSetFor(n.state.Height + 1)
-	active := make([]valView, 0, len(activeSet))
+	active := []valView{}
+	candidates := []valView{}
+	unbonding := []valView{}
+	jailed := []valView{}
+	seen := map[string]bool{}
 	for _, v := range activeSet {
 		st := n.state.Stakes[v.Address]
 		if st == nil {
 			st = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, MLDSAPubHex: v.MLDSAPubHex, Name: v.Name}
 		}
-		active = append(active, view(v.Address, st, "active"))
+		seen[v.Address] = true
+		switch {
+		case st.Jailed:
+			jailed = append(jailed, view(v.Address, st, "jailed"))
+		case st.Unbonding:
+			unbonding = append(unbonding, view(v.Address, st, "unbonding"))
+		default:
+			active = append(active, view(v.Address, st, "active"))
+		}
 	}
-	candidates := []valView{}
-	unbonding := []valView{}
 	for addr, st := range n.state.Stakes {
-		if SetContains(activeSet, addr) && !st.Unbonding {
+		if seen[addr] {
 			continue
 		}
 		switch {
+		case st.Jailed:
+			jailed = append(jailed, view(addr, st, "jailed"))
 		case st.Unbonding:
 			unbonding = append(unbonding, view(addr, st, "unbonding"))
 		case st.AmountUMK >= types.ValidatorMinStakeUMK:
@@ -253,6 +285,11 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 	}
 	sortViews(candidates)
 	sortViews(unbonding)
+	sortViews(jailed)
+	tombstoned := []string{}
+	for addr := range n.state.Tombstoned {
+		tombstoned = append(tombstoned, addr)
+	}
 	// 待生效的集变更
 	var pending []map[string]any
 	for _, p := range n.state.PendingSets {
@@ -262,16 +299,24 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	total := len(active)
+	total := len(activeSet)
 	writeJSON(w, map[string]any{
 		"validators": active, "count": total,
-		"candidates": candidates, "unbonding": unbonding,
+		"candidates": candidates, "unbonding": unbonding, "jailed": jailed,
+		"tombstoned":          tombstoned,
+		"total_slashed_umk":   n.state.TotalSlashedUMK,
+		"total_slashed_mk":    formatMK(n.state.TotalSlashedUMK),
 		"pending_valsets":     pending,
 		"quorum_needed":       total*2/3 + 1, // votes*3 > total*2 的最小票数
 		"min_stake_mk":        formatMK(types.ValidatorMinStakeUMK),
 		"max_validators":      types.MaxValidators,
 		"unbonding_blocks":    n.state.UnbondingBlocks,
 		"valset_delay_blocks": n.state.ValSetDelayBlocks,
+		"slashing": map[string]any{
+			"double_sign_bps": n.state.SlashDoubleSignBps, "reporter_reward_bps": n.state.SlashReporterRewardBps,
+			"downtime_window_blocks": n.state.DowntimeWindowBlocks, "downtime_miss_threshold_bps": n.state.DowntimeMissThresholdBps,
+			"jail_blocks": n.state.JailBlocks,
+		},
 	})
 }
 
@@ -288,11 +333,19 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 		"address": addr, "balance_umk": bal, "balance_mk": formatMK(bal), "nonce": nonce,
 		"stake_umk": int64(0), "stake_mk": "0", "validator_status": "none",
 	}
+	resp["tombstoned"] = n.state.Tombstoned[addr]
 	if st, ok := n.state.Stakes[addr]; ok {
 		resp["stake_umk"] = st.AmountUMK
 		resp["stake_mk"] = formatMK(st.AmountUMK)
 		resp["validator_name"] = st.Name
+		resp["total_slashed_umk"] = st.TotalSlashedUMK
+		resp["total_slashed_mk"] = formatMK(st.TotalSlashedUMK)
+		resp["signed_blocks"] = st.SignedBlocks
+		resp["missed_blocks"] = st.MissedBlocks
 		switch {
+		case st.Jailed:
+			resp["validator_status"] = "jailed"
+			resp["jail_end_height"] = st.JailEndHeight
 		case st.Unbonding:
 			resp["validator_status"] = "unbonding"
 			resp["unbond_end_height"] = st.UnbondEndHeight
