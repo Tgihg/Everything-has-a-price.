@@ -17,6 +17,6 @@
   },
   "reduction_factor": 0.98,
   "reduction_interval_blocks": 10000000,
-  "signature": "Ed25519 + ML-DSA-65 hybrid (ML-DSA TODO)",
+  "signature": "Ed25519 + ML-DSA-44 hybrid dual-sign (FIPS 204)",
   "validator_min_stake_mk": 12000
 }

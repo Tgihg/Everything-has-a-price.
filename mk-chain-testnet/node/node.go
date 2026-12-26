@@ -2,8 +2,6 @@ package node
 
 import (
 	"bufio"
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,7 +73,6 @@ type txIndexEntry struct {
 type Node struct {
 	cfg    Config
 	logger *log.Logger
-	priv   ed25519.PrivateKey
 
 	mu          sync.Mutex
 	state       *State
@@ -111,8 +108,7 @@ func NewNode(cfg Config) (*Node, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = log.Default()
 	}
-	priv, err := cfg.Key.PrivKey()
-	if err != nil {
+	if _, err := cfg.Key.HybridKey(); err != nil {
 		return nil, err
 	}
 	state, blocks, err := LoadChain(cfg.Genesis, cfg.DataDir)
@@ -120,7 +116,7 @@ func NewNode(cfg Config) (*Node, error) {
 		return nil, err
 	}
 	n := &Node{
-		cfg: cfg, logger: cfg.Logger, priv: priv,
+		cfg: cfg, logger: cfg.Logger,
 		state: state, blocks: blocks, txIndex: map[string]*txIndexEntry{},
 		mempool: map[string]*Tx{}, proposals: map[string]*Block{},
 		votes: map[string]map[string]*Vote{}, proposed: map[string]bool{},
@@ -497,7 +493,13 @@ func (n *Node) propose(height, round int64) {
 		RewardUMK: keeper.BlockReward(height), Txs: txs,
 	}
 	b.Hash = b.ComputeHash()
-	b.ProposerSig = hex.EncodeToString(ed25519.Sign(n.priv, b.SignBytes()))
+	edSig, mlSig, err := n.cfg.Key.SignHybrid(b.SignBytes())
+	if err != nil {
+		n.mu.Unlock()
+		n.logger.Printf("提议双签失败 height=%d: %v", height, err)
+		return
+	}
+	b.ProposerSig, b.ProposerMLDSASig = edSig, mlSig
 	n.mu.Unlock()
 
 	payload, _ := json.Marshal(b)
@@ -539,8 +541,13 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 		return
 	}
 	// 投票并广播
-	v := &Vote{Height: b.Height, BlockHash: b.Hash, Voter: n.ID(), PubKeyHex: n.cfg.Key.PubKeyHex}
-	v.SigHex = hex.EncodeToString(ed25519.Sign(n.priv, v.SignBytes()))
+	v := &Vote{Height: b.Height, BlockHash: b.Hash, Voter: n.ID(), PubKeyHex: n.cfg.Key.PubKeyHex, MLDSAPubKeyHex: n.cfg.Key.MLDSAPubHex}
+	edSig, mlSig, err := n.cfg.Key.SignHybrid(v.SignBytes())
+	if err != nil {
+		n.logger.Printf("投票双签失败 height=%d: %v", b.Height, err)
+		return
+	}
+	v.SigHex, v.MLDSASigHex = edSig, mlSig
 	n.mu.Lock()
 	n.votedHeight = b.Height
 	n.votedHash = b.Hash

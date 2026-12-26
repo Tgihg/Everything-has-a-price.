@@ -185,7 +185,7 @@ func (n *Node) handleBlock(w http.ResponseWriter, r *http.Request) {
 					"proposer": cb.Block.Proposer, "proposer_name": n.proposerName(cb.Block.Proposer),
 					"reward_umk": cb.Block.RewardUMK, "reward_mk": formatMK(cb.Block.RewardUMK),
 					"tx_count": len(txs), "txs": txs,
-					"hash": cb.Block.Hash, "proposer_sig_hex": cb.Block.ProposerSig,
+					"hash": cb.Block.Hash, "proposer_sig_hex": cb.Block.ProposerSig, "proposer_mldsa_sig_hex": cb.Block.ProposerMLDSASig,
 				},
 				"votes": cb.Votes, "vote_count": len(cb.Votes),
 			})
@@ -202,6 +202,7 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 		Name            string `json:"name"`
 		Address         string `json:"address"`
 		PubKeyHex       string `json:"pubkey_hex"`
+		MLDSAPubHex     string `json:"mldsa_pubkey_hex"`
 		StakeUMK        int64  `json:"stake_umk"`
 		StakeMK         string `json:"stake_mk"`
 		BalanceUMK      int64  `json:"balance_umk"`
@@ -212,7 +213,7 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 	view := func(addr string, st *StakeInfo, status string) valView {
 		bal := n.state.Balances[addr]
 		return valView{
-			Name: st.Name, Address: addr, PubKeyHex: st.PubKeyHex,
+			Name: st.Name, Address: addr, PubKeyHex: st.PubKeyHex, MLDSAPubHex: st.MLDSAPubHex,
 			StakeUMK: st.AmountUMK, StakeMK: formatMK(st.AmountUMK),
 			BalanceUMK: bal, BalanceMK: formatMK(bal),
 			Status: status, UnbondEndHeight: st.UnbondEndHeight,
@@ -224,7 +225,7 @@ func (n *Node) handleValidators(w http.ResponseWriter, r *http.Request) {
 	for _, v := range activeSet {
 		st := n.state.Stakes[v.Address]
 		if st == nil {
-			st = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, Name: v.Name}
+			st = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, MLDSAPubHex: v.MLDSAPubHex, Name: v.Name}
 		}
 		active = append(active, view(v.Address, st, "active"))
 	}

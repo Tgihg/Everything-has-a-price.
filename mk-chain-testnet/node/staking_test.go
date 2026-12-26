@@ -1,8 +1,6 @@
 package node
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,13 +25,16 @@ func applyTestBlock(t *testing.T, s *State, keys map[string]*KeyFile, txs ...*Tx
 	if key == nil {
 		t.Fatalf("no key for proposer %s", proposer.Address)
 	}
-	priv, _ := key.PrivKey()
 	b := &Block{
 		Height: h, Round: 0, PrevHash: s.LastHash, Timestamp: 1766793600 + h*2,
 		Proposer: proposer.Address, RewardUMK: keeper.BlockReward(h), Txs: txs,
 	}
 	b.Hash = b.ComputeHash()
-	b.ProposerSig = hex.EncodeToString(ed25519.Sign(priv, b.SignBytes()))
+	edSig, mlSig, err := key.SignHybrid(b.SignBytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.ProposerSig, b.ProposerMLDSASig = edSig, mlSig
 	if err := s.ValidateAndApplyBlock(b); err != nil {
 		t.Fatalf("apply block %d: %v", h, err)
 	}
@@ -101,7 +102,7 @@ func TestCandidateTop105(t *testing.T) {
 	for i := 0; i < 106; i++ {
 		k, _ := GenerateKey(fmt.Sprintf("cand%d", i))
 		amt := types.ValidatorMinStakeUMK + int64(i)*1_000_000
-		s.Stakes[k.Address] = &StakeInfo{AmountUMK: amt, PubKeyHex: k.PubKeyHex, Name: k.Name}
+		s.Stakes[k.Address] = &StakeInfo{AmountUMK: amt, PubKeyHex: k.PubKeyHex, MLDSAPubHex: k.MLDSAPubHex, Name: k.Name}
 		if i == 0 {
 			smallest = k.Address
 		}
@@ -183,9 +184,12 @@ func TestTxIndexAfterRestart(t *testing.T) {
 	tx, _ := SignTx(team, alice.Address, 3_000_000, types.MinFeeUMK, 0)
 	keys := map[string]*KeyFile{valKeys[0].Address: valKeys[0]}
 	b := applyTestBlock(t, s, keys, tx)
-	priv, _ := valKeys[0].PrivKey()
-	vote := &Vote{Height: b.Height, BlockHash: b.Hash, Voter: valKeys[0].Address, PubKeyHex: valKeys[0].PubKeyHex}
-	vote.SigHex = hex.EncodeToString(ed25519.Sign(priv, vote.SignBytes()))
+	vote := &Vote{Height: b.Height, BlockHash: b.Hash, Voter: valKeys[0].Address, PubKeyHex: valKeys[0].PubKeyHex, MLDSAPubKeyHex: valKeys[0].MLDSAPubHex}
+	edSig, mlSig, err := valKeys[0].SignHybrid(vote.SignBytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vote.SigHex, vote.MLDSASigHex = edSig, mlSig
 	if err := AppendBlock(dir, &CommittedBlock{Block: b, Votes: []*Vote{vote}}, s); err != nil {
 		t.Fatal(err)
 	}

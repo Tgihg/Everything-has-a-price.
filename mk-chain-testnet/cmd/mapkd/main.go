@@ -106,7 +106,7 @@ func cmdInitTestnet(args []string) error {
 			return err
 		}
 		genesis.Validators = append(genesis.Validators, node.GenesisValidator{
-			Name: name, Address: key.Address, PubKeyHex: key.PubKeyHex,
+			Name: name, Address: key.Address, PubKeyHex: key.PubKeyHex, MLDSAPubHex: key.MLDSAPubHex,
 			StakeUMK: types.ValidatorMinStakeUMK,
 		})
 		fmt.Printf("验证者 %s 地址 %s 质押 12000 MK\n", name, key.Address)
@@ -453,7 +453,7 @@ func cmdInitParams() {
 		"validator_min_stake_mk": 12000, "max_validators": types.MaxValidators,
 		"premine_mk": map[string]int{"team": 5000000, "airdrop": 2500000, "liquidity": 2500000},
 		"fee":        map[string]any{"min_mk": 0.01, "validator_pct": 90, "burn_pct": 10},
-		"signature":  "Ed25519 + ML-DSA-65 hybrid (ML-DSA TODO)",
+		"signature":  "Ed25519 + ML-DSA-44 hybrid dual-sign (FIPS 204)",
 	}
 	b, _ := json.MarshalIndent(genesis, "", "  ")
 	os.MkdirAll("config", 0o755)

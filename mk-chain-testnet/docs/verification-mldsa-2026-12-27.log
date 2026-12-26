@@ -1,0 +1,56 @@
+=== 1) 初始化创世（4 个混合签名验证者） ===
+验证者 val1 地址 mapk14dbdc9250c228308c7587f0fb1b028ff9a3c8ee3 质押 12000 MK
+验证者 val2 地址 mapk149fd90a2255dd27d1100b16134ad6a0ee39342a9 质押 12000 MK
+验证者 val3 地址 mapk1887372bb5c581fb4897fd106b05a8cb6200f37e4 质押 12000 MK
+验证者 val4 地址 mapk1fe53dd8c60f6e0638323e3e3324016dc6595273f 质押 12000 MK
+预挖 team 地址 mapk1f7001b29b19513d1f146dedfc57ca352b051c1ae 金额 5000000 MK
+预挖 airdrop 地址 mapk123fe02ac54cc91730a62243cf74e1149ecf29a32 金额 2500000 MK
+预挖 liquidity 地址 mapk1736d9047315666f04e5d2d1b89f708e664f7d6f6 金额 2500000 MK
+创世文件: /tmp/mldsa-verify/genesis.json
+密钥目录: /tmp/mldsa-verify/keys （测试网密钥，勿用于主网资产）
+创世验证者 mldsa 公钥长度(hex): [1312, 1312, 1312, 1312] 字节
+val1 pid=7200 api=27656
+val2 pid=7201 api=27657
+val3 pid=7202 api=27658
+val4 pid=7203 api=27659
+=== 2) 2秒/块稳定性：记录高度变化 ===
+高度 0 -> 10，间隔 20 秒，平均 200 厘秒/块
+api 27656: height 10 validators 4 peers 6
+api 27657: height 10 validators 4 peers 6
+api 27658: height 10 validators 4 peers 6
+api 27659: height 10 validators 4 peers 6
+=== 3) 钱包 JS（页面内嵌同一份代码）生成混合钱包并签名 ===
+JS 混合钱包地址: mapk1d98e00b94122e987bfc2d727dbdec9a719412dc2 | 生成耗时 16 ms | 私钥hex长度 128 | mldsa公钥字节 1312
+导入导出往返地址一致: true
+旧版32字节私钥被拒绝: 这是旧版纯 Ed25519 私钥，已不兼容混合签名链：请生成新钱包（地址会变）
+team(CLI/Go双签) 转 20000 MK 给 JS 钱包…
+交易已提交 tx_id=f0f06b48079c9f4beb9acbeeb06cb9a9d7371793883444d608c22379af521f74 from=mapk1f7001b29b19513d1f146dedfc57ca352b051c1ae to=mapk1d98e00b94122e987bfc2d727dbdec9a719412dc2 amount=20000 MK fee=0.01 MK nonce=0
+节点响应: {"status":"in mempool","tx_id":"f0f06b48079c9f4beb9acbeeb06cb9a9d7371793883444d608c22379af521f74"}
+JS 钱包余额: 20000 MK nonce 0
+JS 双签耗时 18 ms | 交易JSON体积 7882 字节 | mldsa签名 2420 字节
+JS 转账 2.5 MK 已上链 height=12 tx_id=90c2b24f48753d62…
+JS 质押 12000 MK 已上链 height=13 tx_id=c87857d98b1ae8d7…
+等待验证者集延迟生效(10块)…
+JS 钱包已成为活跃验证者, 质押 12000 MK, 余额 7997.48
+验证者集人数: 5 quorum_needed: 4
+拒绝测试[缺 ML-DSA 签名]: HTTP 400 missing/bad mldsa signature: hybrid signature required
+拒绝测试[缺 Ed25519 签名]: HTTP 400 hybrid signature verification failed (ed25519 + ml-dsa both required)
+拒绝测试[篡改 ML-DSA 签名]: HTTP 400 hybrid signature verification failed (ed25519 + ml-dsa both required)
+拒绝测试[篡改 Ed25519 签名]: HTTP 400 hybrid signature verification failed (ed25519 + ml-dsa both required)
+JS 验证链上质押交易 ML-DSA 签名: true
+区块提议者双签字段存在: true true | 投票数 3 | 每票含mldsa签名: true
+=== 4) val1 日志尾部（投票双签确认） ===
+[val1] 2026/12/26 16:15:44.255761 确认区块 height=18 proposer=val3 txs=0 votes=3/4 hash=9444403692be
+[val1] 2026/12/26 16:15:46.355754 确认区块 height=19 proposer=val4 txs=0 votes=3/4 hash=ca118deb01df
+[val1] 2026/12/26 16:15:48.459488 确认区块 height=20 proposer=val2 txs=0 votes=3/4 hash=ef9a36c117f7
+[val1] 2026/12/26 16:15:50.550629 提议区块 height=21 round=0 txs=0 hash=92d5567217ac
+[val1] 2026/12/26 16:15:50.556289 确认区块 height=21 proposer=val1 txs=0 votes=3/4 hash=92d5567217ac
+[val1] 2026/12/26 16:15:52.656354 确认区块 height=22 proposer=val3 txs=0 votes=3/4 hash=42fe91375324
+
+=== 5) 性能与体积 ===
+Go 基准 (2000x): 混合双签 Sign 99µs/op, Verify 99µs/op, 纯 Ed25519 Verify 52µs/op
+JS (node, 钱包内嵌代码): 混合钱包生成 16ms, 双签 18ms
+交易 JSON 体积: 7882 字节 (旧单签约 350 字节, 约 22 倍; 其中 ML-DSA 公钥 1312B + 签名 2420B, hex 编码翻倍)
+空块落盘 (提议者双签 + 3 票双签): 约 29KB/块 JSON (旧版约 1.2KB)
+4 节点 2 秒/块稳定 (20 秒出 10 块), 双签验签不是瓶颈; 体积/带宽是主要代价
+JS<->Go 互验: JS(noble) 签名 Go(circl) 验证 true; Go(circl) 签名 钱包内嵌 JS 验证 true; 同种子公钥一致

@@ -17,6 +17,7 @@ import (
 type StakeInfo struct {
 	AmountUMK       int64  `json:"amount_umk"`
 	PubKeyHex       string `json:"pubkey_hex"`
+	MLDSAPubHex     string `json:"mldsa_pubkey_hex"`
 	Name            string `json:"name,omitempty"`
 	Unbonding       bool   `json:"unbonding,omitempty"`         // 已申请退出，解绑期内不参与出块/投票
 	UnbondEndHeight int64  `json:"unbond_end_height,omitempty"` // 到达该高度质押币回到可用余额
@@ -59,7 +60,7 @@ func GenesisState(g *Genesis) *State {
 	}
 	// 创世验证者质押为创世锁定的币，计入累计发行；退出解绑后回到其可用余额
 	for _, v := range g.Validators {
-		s.Stakes[v.Address] = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, Name: v.Name}
+		s.Stakes[v.Address] = &StakeInfo{AmountUMK: v.StakeUMK, PubKeyHex: v.PubKeyHex, MLDSAPubHex: v.MLDSAPubHex, Name: v.Name}
 		s.TotalIssuedUMK += v.StakeUMK
 	}
 	return s
@@ -129,7 +130,7 @@ func (s *State) CandidateSet() []GenesisValidator {
 	set := make([]GenesisValidator, 0, len(cands))
 	for _, c := range cands {
 		set = append(set, GenesisValidator{
-			Name: c.st.Name, Address: c.addr, PubKeyHex: c.st.PubKeyHex, StakeUMK: c.st.AmountUMK,
+			Name: c.st.Name, Address: c.addr, PubKeyHex: c.st.PubKeyHex, MLDSAPubHex: c.st.MLDSAPubHex, StakeUMK: c.st.AmountUMK,
 		})
 	}
 	sort.Slice(set, func(i, j int) bool { return set[i].Address < set[j].Address })
@@ -142,7 +143,7 @@ func sameValSet(a, b []GenesisValidator) bool {
 	}
 	// 两集均按地址排序
 	for i := range a {
-		if a[i].Address != b[i].Address || a[i].StakeUMK != b[i].StakeUMK || a[i].PubKeyHex != b[i].PubKeyHex {
+		if a[i].Address != b[i].Address || a[i].StakeUMK != b[i].StakeUMK || a[i].PubKeyHex != b[i].PubKeyHex || a[i].MLDSAPubHex != b[i].MLDSAPubHex {
 			return false
 		}
 	}
@@ -238,11 +239,12 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 		s.Balances[tx.From] -= tx.AmountUMK + tx.FeeUMK
 		st, ok := s.Stakes[tx.From]
 		if !ok {
-			st = &StakeInfo{PubKeyHex: tx.PubKeyHex}
+			st = &StakeInfo{PubKeyHex: tx.PubKeyHex, MLDSAPubHex: tx.MLDSAPubKeyHex}
 			s.Stakes[tx.From] = st
 		}
 		st.AmountUMK += tx.AmountUMK
 		st.PubKeyHex = tx.PubKeyHex
+		st.MLDSAPubHex = tx.MLDSAPubKeyHex
 		if tx.Name != "" {
 			st.Name = tx.Name
 		}

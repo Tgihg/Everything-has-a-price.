@@ -22,7 +22,7 @@ func testGenesis(t *testing.T, nVal int) (*Genesis, []*KeyFile, *KeyFile) {
 		}
 		valKeys = append(valKeys, k)
 		g.Validators = append(g.Validators, GenesisValidator{
-			Name: k.Name, Address: k.Address, PubKeyHex: k.PubKeyHex,
+			Name: k.Name, Address: k.Address, PubKeyHex: k.PubKeyHex, MLDSAPubHex: k.MLDSAPubHex,
 			StakeUMK: types.ValidatorMinStakeUMK,
 		})
 	}

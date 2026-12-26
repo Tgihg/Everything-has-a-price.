@@ -1,6 +1,6 @@
 // Package node 实现多节点测试网：TCP P2P、轮流提议 + 2/3 投票确认（简化 BFT）、
-// Ed25519 签名转账、mempool、区块同步与本地持久化。
-// 这是测试网实现，未经审计，不可直接上主网。ML-DSA 抗量子签名尚未接入（见 crypto 包）。
+// Ed25519 + ML-DSA-44 混合双签（交易/提议/投票缺一拒绝）、mempool、区块同步与持久化。
+// 这是测试网实现，未经审计，不可直接上主网。
 package node
 
 import (
@@ -13,35 +13,46 @@ import (
 	"os"
 	"sort"
 
+	mapkcrypto "github.com/mapk/mapk-chain/crypto"
 	"github.com/mapk/mapk-chain/x/mk/keeper"
 	"github.com/mapk/mapk-chain/x/mk/types"
 )
 
 // ---------- 密钥与地址 ----------
 
-// AddressFromPubKey 由 Ed25519 公钥派生地址：mapk1 + sha256(pubkey) 前 20 字节 hex
-func AddressFromPubKey(pub ed25519.PublicKey) string {
-	h := sha256.Sum256(pub)
-	return "mapk1" + hex.EncodeToString(h[:20])
+// AddressFromPubKeys 由混合公钥派生地址：mapk1 + hex(sha256(edPub||mlPub)[:20])
+func AddressFromPubKeys(edPub, mlPub []byte) string {
+	return mapkcrypto.Address(edPub, mlPub)
 }
 
+// KeyFile 混合密钥文件 v2：Ed25519 + ML-DSA-44 双密钥。
+// privkey_hex 为 Ed25519 私钥（64B，含公钥）；mldsa_seed_hex 为 ML-DSA 种子（32B，
+// 公钥/私钥均由种子确定性派生）。备份时两部分缺一不可。
 type KeyFile struct {
-	Name       string `json:"name"`
-	Address    string `json:"address"`
-	PubKeyHex  string `json:"pubkey_hex"`
-	PrivKeyHex string `json:"privkey_hex"` // 测试网密钥文件，勿用于主网资产
+	Version      int    `json:"version"`
+	Name         string `json:"name"`
+	Address      string `json:"address"`
+	PubKeyHex    string `json:"pubkey_hex"`       // Ed25519 公钥 32B
+	PrivKeyHex   string `json:"privkey_hex"`      // Ed25519 私钥 64B（测试网密钥，勿用于主网资产）
+	MLDSAPubHex  string `json:"mldsa_pubkey_hex"` // ML-DSA-44 公钥 1312B
+	MLDSASeedHex string `json:"mldsa_seed_hex"`   // ML-DSA-44 种子 32B
+	hybrid       *mapkcrypto.HybridKey
 }
 
 func GenerateKey(name string) (*KeyFile, error) {
-	pub, priv, err := ed25519.GenerateKey(nil)
+	hk, err := mapkcrypto.GenerateHybridKey()
 	if err != nil {
 		return nil, err
 	}
 	return &KeyFile{
-		Name:       name,
-		Address:    AddressFromPubKey(pub),
-		PubKeyHex:  hex.EncodeToString(pub),
-		PrivKeyHex: hex.EncodeToString(priv),
+		Version:      2,
+		Name:         name,
+		Address:      hk.Address(),
+		PubKeyHex:    hex.EncodeToString(hk.EdPub),
+		PrivKeyHex:   hex.EncodeToString(hk.EdPriv),
+		MLDSAPubHex:  hex.EncodeToString(hk.MLPub),
+		MLDSASeedHex: hex.EncodeToString(hk.MLSeed[:]),
+		hybrid:       hk,
 	}, nil
 }
 
@@ -62,14 +73,54 @@ func LoadKey(path string) (*KeyFile, error) {
 	if err := json.Unmarshal(b, &k); err != nil {
 		return nil, err
 	}
-	pub, err := k.PubKey()
+	if k.MLDSASeedHex == "" || k.MLDSAPubHex == "" {
+		return nil, errors.New("旧版密钥文件只有 Ed25519、无 ML-DSA 混合密钥，已不兼容：请用 keygen 重新生成混合密钥（地址会变，旧地址资产需先转出）")
+	}
+	hk, err := k.HybridKey()
 	if err != nil {
 		return nil, err
 	}
-	if AddressFromPubKey(pub) != k.Address {
-		return nil, errors.New("key file address does not match pubkey")
+	if hk.Address() != k.Address {
+		return nil, errors.New("key file address does not match hybrid pubkeys")
 	}
 	return &k, nil
+}
+
+// HybridKey 解析并缓存混合密钥
+func (k *KeyFile) HybridKey() (*mapkcrypto.HybridKey, error) {
+	if k.hybrid != nil {
+		return k.hybrid, nil
+	}
+	priv, err := k.PrivKey()
+	if err != nil {
+		return nil, err
+	}
+	mlSeed, err := hex.DecodeString(k.MLDSASeedHex)
+	if err != nil || len(mlSeed) != mapkcrypto.MLDSASeedSize {
+		return nil, errors.New("invalid mldsa seed in key file (need 32 bytes)")
+	}
+	hk, err := mapkcrypto.HybridKeyFromSeeds(priv.Seed(), mlSeed, nil)
+	if err != nil {
+		return nil, err
+	}
+	if hex.EncodeToString(hk.MLPub) != k.MLDSAPubHex {
+		return nil, errors.New("mldsa pubkey does not match seed in key file")
+	}
+	k.hybrid = hk
+	return hk, nil
+}
+
+// SignHybrid 对消息双签，返回两个签名的 hex
+func (k *KeyFile) SignHybrid(msg []byte) (edSigHex, mlSigHex string, err error) {
+	hk, err := k.HybridKey()
+	if err != nil {
+		return "", "", err
+	}
+	edSig, mlSig, err := hk.Sign(msg)
+	if err != nil {
+		return "", "", err
+	}
+	return hex.EncodeToString(edSig), hex.EncodeToString(mlSig), nil
 }
 
 func (k *KeyFile) PubKey() (ed25519.PublicKey, error) {
@@ -91,10 +142,11 @@ func (k *KeyFile) PrivKey() (ed25519.PrivateKey, error) {
 // ---------- 创世 ----------
 
 type GenesisValidator struct {
-	Name      string `json:"name"`
-	Address   string `json:"address"`
-	PubKeyHex string `json:"pubkey_hex"`
-	StakeUMK  int64  `json:"stake_umk"`
+	Name        string `json:"name"`
+	Address     string `json:"address"`
+	PubKeyHex   string `json:"pubkey_hex"`       // Ed25519 公钥
+	MLDSAPubHex string `json:"mldsa_pubkey_hex"` // ML-DSA-44 公钥
+	StakeUMK    int64  `json:"stake_umk"`
 }
 
 type Genesis struct {
@@ -144,10 +196,14 @@ func (g *Genesis) Validate() error {
 		}
 		pub, err := hex.DecodeString(v.PubKeyHex)
 		if err != nil || len(pub) != ed25519.PublicKeySize {
-			return fmt.Errorf("validator %s bad pubkey", v.Name)
+			return fmt.Errorf("validator %s bad ed25519 pubkey", v.Name)
 		}
-		if AddressFromPubKey(ed25519.PublicKey(pub)) != v.Address {
-			return fmt.Errorf("validator %s address/pubkey mismatch", v.Name)
+		mlPub, err := hex.DecodeString(v.MLDSAPubHex)
+		if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+			return fmt.Errorf("validator %s bad mldsa pubkey (need ML-DSA-44 hybrid key)", v.Name)
+		}
+		if AddressFromPubKeys(pub, mlPub) != v.Address {
+			return fmt.Errorf("validator %s address/hybrid pubkeys mismatch", v.Name)
 		}
 		if seen[v.Address] {
 			return fmt.Errorf("duplicate validator %s", v.Address)
@@ -230,15 +286,17 @@ const (
 )
 
 type Tx struct {
-	Type      string `json:"type,omitempty"`
-	Name      string `json:"name,omitempty"` // stake 时的验证者名字（可选）
-	From      string `json:"from"`
-	To        string `json:"to,omitempty"`
-	AmountUMK int64  `json:"amount_umk"`
-	FeeUMK    int64  `json:"fee_umk"`
-	Nonce     int64  `json:"nonce"`
-	PubKeyHex string `json:"pubkey_hex"`
-	SigHex    string `json:"sig_hex"`
+	Type           string `json:"type,omitempty"`
+	Name           string `json:"name,omitempty"` // stake 时的验证者名字（可选）
+	From           string `json:"from"`
+	To             string `json:"to,omitempty"`
+	AmountUMK      int64  `json:"amount_umk"`
+	FeeUMK         int64  `json:"fee_umk"`
+	Nonce          int64  `json:"nonce"`
+	PubKeyHex      string `json:"pubkey_hex"`       // Ed25519 公钥
+	SigHex         string `json:"sig_hex"`          // Ed25519 签名
+	MLDSAPubKeyHex string `json:"mldsa_pubkey_hex"` // ML-DSA-44 公钥
+	MLDSASigHex    string `json:"mldsa_sig_hex"`    // ML-DSA-44 签名
 }
 
 func (tx *Tx) Kind() string {
@@ -251,52 +309,52 @@ func (tx *Tx) Kind() string {
 func (tx *Tx) SignBytes() []byte {
 	switch tx.Kind() {
 	case TxStake:
-		return []byte(fmt.Sprintf("%s|stake|%s|%d|%d|%d|%s",
+		return []byte(fmt.Sprintf("%s|v2|stake|%s|%d|%d|%d|%s",
 			types.ChainID, tx.From, tx.AmountUMK, tx.FeeUMK, tx.Nonce, tx.Name))
 	case TxUnstake:
-		return []byte(fmt.Sprintf("%s|unstake|%s|%d|%d",
+		return []byte(fmt.Sprintf("%s|v2|unstake|%s|%d|%d",
 			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
-	default: // transfer，签名格式与旧版一致，兼容已有链数据
-		return []byte(fmt.Sprintf("%s|tx|%s|%s|%d|%d|%d",
+	default: // transfer，v2 混合签名版（域分隔含版本号，旧单签交易不兼容）
+		return []byte(fmt.Sprintf("%s|v2|tx|%s|%s|%d|%d|%d",
 			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
 	}
 }
 
 func (tx *Tx) ID() string {
-	h := sha256.Sum256(append(tx.SignBytes(), []byte(tx.SigHex)...))
-	return hex.EncodeToString(h[:])
+	h := sha256.New()
+	h.Write(tx.SignBytes())
+	h.Write([]byte(tx.SigHex))
+	h.Write([]byte(tx.MLDSASigHex))
+	return hex.EncodeToString(h.Sum(nil))
 }
 
-func SignTx(key *KeyFile, to string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
-	priv, err := key.PrivKey()
+// signTxWith 用混合密钥双签一笔已构造的交易
+func signTxWith(key *KeyFile, tx *Tx) (*Tx, error) {
+	tx.PubKeyHex = key.PubKeyHex
+	tx.MLDSAPubKeyHex = key.MLDSAPubHex
+	edSig, mlSig, err := key.SignHybrid(tx.SignBytes())
 	if err != nil {
 		return nil, err
 	}
-	tx := &Tx{Type: TxTransfer, From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
-	tx.SigHex = hex.EncodeToString(ed25519.Sign(priv, tx.SignBytes()))
+	tx.SigHex, tx.MLDSASigHex = edSig, mlSig
 	return tx, nil
+}
+
+func SignTx(key *KeyFile, to string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{Type: TxTransfer, From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
 }
 
 // SignStakeTx 构造质押交易：锁定 amountUMK 成为验证者候选（可追加质押）
 func SignStakeTx(key *KeyFile, name string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
-	priv, err := key.PrivKey()
-	if err != nil {
-		return nil, err
-	}
-	tx := &Tx{Type: TxStake, Name: name, From: key.Address, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
-	tx.SigHex = hex.EncodeToString(ed25519.Sign(priv, tx.SignBytes()))
-	return tx, nil
+	tx := &Tx{Type: TxStake, Name: name, From: key.Address, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
 }
 
 // SignUnstakeTx 构造退出交易：全部质押进入解绑期，期满回到可用余额
 func SignUnstakeTx(key *KeyFile, feeUMK, nonce int64) (*Tx, error) {
-	priv, err := key.PrivKey()
-	if err != nil {
-		return nil, err
-	}
-	tx := &Tx{Type: TxUnstake, From: key.Address, FeeUMK: feeUMK, Nonce: nonce, PubKeyHex: key.PubKeyHex}
-	tx.SigHex = hex.EncodeToString(ed25519.Sign(priv, tx.SignBytes()))
-	return tx, nil
+	tx := &Tx{Type: TxUnstake, From: key.Address, FeeUMK: feeUMK, Nonce: nonce}
+	return signTxWith(key, tx)
 }
 
 // VerifyBasic 校验签名、地址与公钥对应、金额与最低手续费（不查状态）
@@ -331,14 +389,25 @@ func (tx *Tx) VerifyBasic() error {
 	}
 	pub, err := hex.DecodeString(tx.PubKeyHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return errors.New("bad pubkey")
+		return errors.New("bad ed25519 pubkey")
 	}
-	if AddressFromPubKey(ed25519.PublicKey(pub)) != tx.From {
-		return errors.New("from address does not match pubkey")
+	mlPub, err := hex.DecodeString(tx.MLDSAPubKeyHex)
+	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+		return errors.New("missing/bad mldsa pubkey: hybrid signature required")
+	}
+	if AddressFromPubKeys(pub, mlPub) != tx.From {
+		return errors.New("from address does not match hybrid pubkeys")
 	}
 	sig, err := hex.DecodeString(tx.SigHex)
-	if err != nil || !ed25519.Verify(ed25519.PublicKey(pub), tx.SignBytes(), sig) {
-		return errors.New("bad signature")
+	if err != nil {
+		return errors.New("bad ed25519 signature encoding")
+	}
+	mlSig, err := hex.DecodeString(tx.MLDSASigHex)
+	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+		return errors.New("missing/bad mldsa signature: hybrid signature required")
+	}
+	if !mapkcrypto.VerifyHybrid(pub, mlPub, tx.SignBytes(), sig, mlSig) {
+		return errors.New("hybrid signature verification failed (ed25519 + ml-dsa both required)")
 	}
 	return nil
 }
@@ -346,15 +415,16 @@ func (tx *Tx) VerifyBasic() error {
 // ---------- 区块与投票 ----------
 
 type Block struct {
-	Height      int64  `json:"height"`
-	Round       int64  `json:"round"`
-	PrevHash    string `json:"prev_hash"`
-	Timestamp   int64  `json:"timestamp_unix"`
-	Proposer    string `json:"proposer"`
-	RewardUMK   int64  `json:"reward_umk"`
-	Txs         []*Tx  `json:"txs"`
-	Hash        string `json:"hash"`
-	ProposerSig string `json:"proposer_sig_hex"`
+	Height           int64  `json:"height"`
+	Round            int64  `json:"round"`
+	PrevHash         string `json:"prev_hash"`
+	Timestamp        int64  `json:"timestamp_unix"`
+	Proposer         string `json:"proposer"`
+	RewardUMK        int64  `json:"reward_umk"`
+	Txs              []*Tx  `json:"txs"`
+	Hash             string `json:"hash"`
+	ProposerSig      string `json:"proposer_sig_hex"`       // Ed25519 签名
+	ProposerMLDSASig string `json:"proposer_mldsa_sig_hex"` // ML-DSA-44 签名
 }
 
 func (b *Block) ComputeHash() string {
@@ -376,19 +446,21 @@ func (b *Block) ComputeHash() string {
 }
 
 func (b *Block) SignBytes() []byte {
-	return []byte(fmt.Sprintf("%s|block|%d|%s", types.ChainID, b.Height, b.Hash))
+	return []byte(fmt.Sprintf("%s|v2|block|%d|%s", types.ChainID, b.Height, b.Hash))
 }
 
 type Vote struct {
-	Height    int64  `json:"height"`
-	BlockHash string `json:"block_hash"`
-	Voter     string `json:"voter"`
-	PubKeyHex string `json:"pubkey_hex"`
-	SigHex    string `json:"sig_hex"`
+	Height         int64  `json:"height"`
+	BlockHash      string `json:"block_hash"`
+	Voter          string `json:"voter"`
+	PubKeyHex      string `json:"pubkey_hex"`
+	SigHex         string `json:"sig_hex"`
+	MLDSAPubKeyHex string `json:"mldsa_pubkey_hex"`
+	MLDSASigHex    string `json:"mldsa_sig_hex"`
 }
 
 func (v *Vote) SignBytes() []byte {
-	return []byte(fmt.Sprintf("%s|vote|%d|%s", types.ChainID, v.Height, v.BlockHash))
+	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", types.ChainID, v.Height, v.BlockHash))
 }
 
 // ProposerForSet 在给定验证者集（按地址排序）中轮转选提议者
@@ -410,19 +482,40 @@ func SetContains(set []GenesisValidator, addr string) bool {
 }
 
 func (v *Vote) Verify(set []GenesisValidator) error {
-	if !SetContains(set, v.Voter) {
+	var entry *GenesisValidator
+	for i := range set {
+		if set[i].Address == v.Voter {
+			entry = &set[i]
+			break
+		}
+	}
+	if entry == nil {
 		return errors.New("voter is not in the validator set for this height")
+	}
+	if v.PubKeyHex != entry.PubKeyHex || v.MLDSAPubKeyHex != entry.MLDSAPubHex {
+		return errors.New("voter hybrid pubkeys do not match validator set entry")
 	}
 	pub, err := hex.DecodeString(v.PubKeyHex)
 	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return errors.New("bad voter pubkey")
+		return errors.New("bad voter ed25519 pubkey")
 	}
-	if AddressFromPubKey(ed25519.PublicKey(pub)) != v.Voter {
-		return errors.New("voter address/pubkey mismatch")
+	mlPub, err := hex.DecodeString(v.MLDSAPubKeyHex)
+	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+		return errors.New("missing/bad voter mldsa pubkey: hybrid signature required")
+	}
+	if AddressFromPubKeys(pub, mlPub) != v.Voter {
+		return errors.New("voter address/hybrid pubkeys mismatch")
 	}
 	sig, err := hex.DecodeString(v.SigHex)
-	if err != nil || !ed25519.Verify(ed25519.PublicKey(pub), v.SignBytes(), sig) {
-		return errors.New("bad vote signature")
+	if err != nil {
+		return errors.New("bad vote ed25519 signature encoding")
+	}
+	mlSig, err := hex.DecodeString(v.MLDSASigHex)
+	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+		return errors.New("missing/bad vote mldsa signature: hybrid signature required")
+	}
+	if !mapkcrypto.VerifyHybrid(pub, mlPub, v.SignBytes(), sig, mlSig) {
+		return errors.New("vote hybrid signature verification failed")
 	}
 	return nil
 }
@@ -452,12 +545,23 @@ func ValidateBlockStructure(set []GenesisValidator, b *Block) error {
 		return errors.New("block hash mismatch")
 	}
 	pub, err := hex.DecodeString(proposer.PubKeyHex)
-	if err != nil {
-		return err
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return errors.New("bad proposer ed25519 pubkey in validator set")
+	}
+	mlPub, err := hex.DecodeString(proposer.MLDSAPubHex)
+	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+		return errors.New("bad proposer mldsa pubkey in validator set")
 	}
 	sig, err := hex.DecodeString(b.ProposerSig)
-	if err != nil || !ed25519.Verify(ed25519.PublicKey(pub), b.SignBytes(), sig) {
-		return errors.New("bad proposer signature")
+	if err != nil {
+		return errors.New("bad proposer ed25519 signature encoding")
+	}
+	mlSig, err := hex.DecodeString(b.ProposerMLDSASig)
+	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+		return errors.New("missing/bad proposer mldsa signature: hybrid signature required")
+	}
+	if !mapkcrypto.VerifyHybrid(pub, mlPub, b.SignBytes(), sig, mlSig) {
+		return errors.New("proposer hybrid signature verification failed")
 	}
 	for _, tx := range b.Txs {
 		if err := tx.VerifyBasic(); err != nil {
