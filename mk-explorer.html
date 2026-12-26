@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MK 链区块浏览器（测试网）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:#0f1420; color:#e8ecf4; }
+  header { padding:16px; background:linear-gradient(135deg,#1b2a4a,#3a2a5a); }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:6px 0 0; font-size:13px; color:#b9c4dd; }
+  main { max-width:860px; margin:0 auto; padding:14px; }
+  .card { background:#182034; border:1px solid #273354; border-radius:12px;
+          padding:14px; margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+  .stat { background:#101827; border-radius:10px; padding:10px; }
+  .stat .k { font-size:12px; color:#93a3c4; }
+  .stat .v { font-size:18px; font-weight:600; margin-top:4px; word-break:break-all; }
+  .stat .v small { font-size:12px; color:#93a3c4; font-weight:400; }
+  input, button { font-size:15px; border-radius:8px; border:1px solid #33477a; }
+  input { background:#0d1322; color:#e8ecf4; padding:10px; width:100%; }
+  button { background:#3b6fe0; color:#fff; padding:10px 16px; border:none; cursor:pointer; }
+  button:active { opacity:.8; }
+  .row { display:flex; gap:8px; }
+  .row input { flex:1; min-width:0; }
+  .hint { font-size:12px; color:#93a3c4; margin-top:8px; line-height:1.6; }
+  .err { display:none; background:#4a1f24; border:1px solid #8a3540; color:#ffd7db;
+         border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid #273354;
+           vertical-align:top; word-break:break-all; }
+  th { color:#93a3c4; font-weight:500; white-space:nowrap; }
+  tr.block-row { cursor:pointer; }
+  tr.block-row:active { background:#1f2c4d; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  .tag { display:inline-block; background:#23406e; border-radius:6px; padding:1px 7px;
+         font-size:12px; }
+  #detail { display:none; }
+  .kv { font-size:13px; line-height:1.9; word-break:break-all; }
+  .kv b { color:#93a3c4; font-weight:500; display:inline-block; min-width:86px; }
+  footer { text-align:center; color:#6d7ea3; font-size:12px; padding:10px 16px 28px;
+           line-height:1.7; }
+  a { color:#7fa8f0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔍 MK 链区块浏览器</h1>
+  <p>MAPK Mainnet Public Chain · 测试网（mapk-testnet-1）· 2 秒出块 · 每块 5 MK</p>
+</header>
+<main>
+  <div class="err" id="err"></div>
+
+  <section class="card">
+    <h2>节点 API 地址</h2>
+    <div class="row">
+      <input id="api" inputmode="url" placeholder="http://127.0.0.1:27656">
+      <button id="saveApi">连接</button>
+    </div>
+    <div class="hint">默认连本机节点 <span class="mono">http://127.0.0.1:27656</span>（本地起 4 节点后可用）。
+      如果你是在 mapk.love 上远程打开本页，需要把这里改成你节点的公网 API 地址
+      （节点 API 无鉴权，仅测试网使用；公网暴露请走 HTTPS 反向代理并自行限流）。</div>
+  </section>
+
+  <section class="card">
+    <h2>链状态 <span class="tag" id="liveTag">连接中…</span></h2>
+    <div class="grid">
+      <div class="stat"><div class="k">最新高度</div><div class="v" id="height">-</div></div>
+      <div class="stat"><div class="k">累计发行</div><div class="v" id="issued">-</div></div>
+      <div class="stat"><div class="k">累计销毁</div><div class="v" id="burned">-</div></div>
+      <div class="stat"><div class="k">验证者</div><div class="v" id="validators">-</div></div>
+      <div class="stat"><div class="k">节点连接 / 待打包</div><div class="v" id="peers">-</div></div>
+      <div class="stat"><div class="k">最新哈希</div><div class="v mono" id="lastHash" style="font-size:12px">-</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>搜索地址 / 区块高度</h2>
+    <div class="row">
+      <input id="search" placeholder="mapk1… 地址，或区块高度数字">
+      <button id="doSearch">查询</button>
+    </div>
+    <div id="searchResult" class="kv" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card" id="detail">
+    <h2>区块详情 <button id="closeDetail" style="float:right;padding:4px 12px;font-size:13px">关闭</button></h2>
+    <div id="detailBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>最新区块（点一行看详情）</h2>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>高度</th><th>提议者</th><th>奖励</th><th>交易</th><th>投票</th><th>哈希</th><th>时间</th></tr></thead>
+      <tbody id="blockRows"><tr><td colspan="7">加载中…</td></tr></tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>验证者</h2>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>名称</th><th>地址</th><th>质押</th><th>余额</th></tr></thead>
+      <tbody id="valRows"><tr><td colspan="4">加载中…</td></tr></tbody>
+    </table>
+    </div>
+    <div class="hint" id="quorumHint"></div>
+  </section>
+</main>
+<footer>
+  测试网浏览器，数据来自你连接的节点 API，每 2 秒自动刷新。<br>
+  MK 测试网未经审计、不可上主网；测试币无价值。钱包：<a href="mk-wallet.html">mk-wallet.html</a>
+</footer>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const short = (s, n=10) => !s ? '-' : (s.length > n*2+1 ? s.slice(0,n)+'…'+s.slice(-6) : s);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let apiBase = localStorage.getItem('mk_api_base') || 'http://127.0.0.1:27656';
+$('api').value = apiBase;
+
+async function api(path) {
+  const resp = await fetch(apiBase.replace(/\/+$/,'') + path);
+  if (!resp.ok) throw new Error(path + ' 返回 ' + resp.status + '：' + (await resp.text()).trim());
+  return resp.json();
+}
+function showErr(msg) {
+  const e = $('err');
+  if (msg) { e.textContent = '⚠️ ' + msg; e.style.display = 'block'; }
+  else e.style.display = 'none';
+}
+
+async function refresh() {
+  try {
+    const [status, blocks, vals] = await Promise.all([
+      api('/status'), api('/blocks?limit=20'), api('/validators'),
+    ]);
+    showErr('');
+    $('liveTag').textContent = '已连接 · ' + (status.node || '');
+    $('height').textContent = status.height;
+    $('issued').innerHTML = esc(status.total_issued_mk) + ' <small>MK</small>';
+    $('burned').innerHTML = esc(status.total_burned_mk) + ' <small>MK</small>';
+    $('validators').textContent = status.validators;
+    $('peers').textContent = status.peers + ' / ' + status.mempool;
+    $('lastHash').textContent = short(status.last_hash, 14);
+    $('lastHash').title = status.last_hash;
+
+    $('blockRows').innerHTML = blocks.blocks.length ? blocks.blocks.map(b => `
+      <tr class="block-row" data-height="${b.height}">
+        <td><b>${b.height}</b></td>
+        <td>${esc(b.proposer_name || short(b.proposer,6))}</td>
+        <td>${esc(b.reward_mk)} MK</td>
+        <td>${b.tx_count}</td>
+        <td>${b.vote_count}</td>
+        <td class="mono" title="${esc(b.hash)}">${short(b.hash,8)}</td>
+        <td>${new Date(b.timestamp_unix*1000).toLocaleTimeString()}</td>
+      </tr>`).join('') : '<tr><td colspan="7">还没有区块（创世高度 0）</td></tr>';
+    document.querySelectorAll('tr.block-row').forEach(tr =>
+      tr.addEventListener('click', () => showBlock(+tr.dataset.height)));
+
+    $('valRows').innerHTML = vals.validators.map(v => `
+      <tr><td>${esc(v.name)}</td>
+          <td class="mono" title="${esc(v.address)}">${short(v.address,10)}</td>
+          <td>${esc(v.stake_mk)} MK</td><td>${esc(v.balance_mk)} MK</td></tr>`).join('');
+    $('quorumHint').textContent =
+      `共 ${vals.count} 名验证者，区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。`;
+  } catch (e) {
+    $('liveTag').textContent = '未连接';
+    showErr('连不上节点 API（' + apiBase + '）：' + e.message +
+      '。请确认节点已启动、API 地址正确；远程打开时需改成节点公网地址。');
+  }
+}
+
+async function showBlock(height) {
+  try {
+    const d = await api('/block?height=' + height);
+    const b = d.block;
+    const txRows = b.txs.length ? b.txs.map(tx => `
+      <tr><td class="mono" title="${esc(tx.tx_id)}">${short(tx.tx_id,8)}</td>
+          <td class="mono" title="${esc(tx.from)}">${short(tx.from,6)}</td>
+          <td class="mono" title="${esc(tx.to)}">${short(tx.to,6)}</td>
+          <td>${tx.amount_umk/1e6} MK</td><td>${tx.fee_umk/1e6} MK</td><td>${tx.nonce}</td></tr>`).join('')
+      : '<tr><td colspan="6">本块无交易</td></tr>';
+    $('detailBody').innerHTML = `
+      <div class="kv">
+        <b>高度</b>${b.height}（轮次 ${b.round}）<br>
+        <b>哈希</b><span class="mono">${esc(b.hash)}</span><br>
+        <b>父哈希</b><span class="mono">${esc(b.prev_hash)}</span><br>
+        <b>提议者</b>${esc(b.proposer_name || '')} <span class="mono">${esc(b.proposer)}</span><br>
+        <b>奖励</b>${esc(b.reward_mk)} MK　<b style="min-width:0">投票</b>${d.vote_count} 票<br>
+        <b>时间</b>${new Date(b.timestamp_unix*1000).toLocaleString()}
+      </div>
+      <div style="overflow-x:auto;margin-top:8px"><table>
+        <thead><tr><th>交易ID</th><th>从</th><th>到</th><th>金额</th><th>手续费</th><th>nonce</th></tr></thead>
+        <tbody>${txRows}</tbody></table></div>`;
+    $('detail').style.display = 'block';
+    $('detail').scrollIntoView({behavior:'smooth'});
+  } catch (e) { showErr('查询区块失败：' + e.message); }
+}
+
+$('closeDetail').addEventListener('click', () => $('detail').style.display = 'none');
+$('saveApi').addEventListener('click', () => {
+  apiBase = $('api').value.trim() || 'http://127.0.0.1:27656';
+  localStorage.setItem('mk_api_base', apiBase);
+  refresh();
+});
+$('doSearch').addEventListener('click', async () => {
+  const q = $('search').value.trim();
+  if (!q) return;
+  try {
+    if (/^\d+$/.test(q)) { await showBlock(+q); return; }
+    const a = await api('/account?address=' + encodeURIComponent(q));
+    $('searchResult').innerHTML =
+      `<b>地址</b><span class="mono">${esc(a.address)}</span><br>` +
+      `<b>余额</b>${esc(a.balance_mk)} MK（${a.balance_umk} umk）<br>` +
+      `<b>nonce</b>${a.nonce}（已发交易数）`;
+  } catch (e) { showErr('查询失败：' + e.message); }
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

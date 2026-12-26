@@ -26,6 +26,7 @@ x/mk/keeper/      发行曲线、手续费分账、验证者注册规则
 chain/            旧单机模拟核心（保留兼容，mapkd run）
 crypto/           混合签名接口（Ed25519 已实现，ML-DSA TODO）
 scripts/          init-testnet.sh / run-4nodes.sh / start-node.sh(旧模拟)
+web/              mk-wallet.html 钱包 / mk-explorer.html 区块浏览器（单文件网页）
 docs/             实测记录
 ```
 
@@ -66,8 +67,31 @@ Cosmos SDK + CometBFT 时可搬入；但共识/P2P 层届时会被 CometBFT 替�
   --data testnet-data/val1 --api 127.0.0.1:27656
 ```
 
-HTTP API：`GET /status`、`GET /account?address=`、`GET /block?height=`、
-`POST /tx`（提交已签名交易 JSON）。
+HTTP API（无鉴权，仅测试网；全部带 CORS 头供网页跨域调用）：
+- `GET /status` 链状态（高度/最新哈希/验证者数/累计发行/已销毁）
+- `GET /blocks?limit=20` 最新区块列表（上限 100）
+- `GET /block?height=N` 区块详情（含交易 tx_id 与投票）
+- `GET /validators` 验证者列表（质押/余额/确认所需票数）
+- `GET /account?address=` 余额 + nonce
+- `GET /tx?id=` 交易状态（mempool / 已确认及所在高度）
+- `POST /tx` 提交已签名交易 JSON
+
+## 钱包与区块浏览器（web/）
+单文件网页，无外部 CDN 依赖，手机浏览器可用：
+- `web/mk-explorer.html`：链状态、验证者、最新区块（2 秒自动刷新，点开看
+  详情和交易）、按地址查余额 / 按高度查区块。
+- `web/mk-wallet.html`：生成新钱包、导入私钥、查余额、本地签名转账、
+  导出私钥。Ed25519 签名在浏览器内纯 JS 实现（RFC 8032，已与 Go 节点
+  验签逐字节对齐），**私钥只在本机浏览器生成/签名/可选保存，绝不上传**。
+
+用法：先按上面起 4 节点，再用浏览器打开两个页面（或部署到任意静态托管，
+如 mapk.love/mk-wallet.html、mapk.love/mk-explorer.html）。页面默认连
+`http://127.0.0.1:27656`；远程打开时把页面顶部的「节点 API 地址」改成
+你节点的公网 API 地址（保存在浏览器 localStorage）。
+
+> ⚠️ 安全警告：测试网专用，测试币无价值，**不要往测试网地址转主网资产**；
+> 私钥导出后离线保存，不要发给任何人。节点 API 无鉴权，不要直接把 API
+> 端口暴露公网；确需公网访问请走 HTTPS 反向代理并自行限流。
 
 测试：
 ```bash
@@ -98,11 +122,18 @@ team→alice 签名转账 3 MK 在 4 节点余额一致、杀 val4 后其余 3 �
 9→13 继续增长、重启 val4 后同步至高度 16 且 last_hash 与 val1 一致。
 完整输出见 `docs/verification-2026-12-26.log`。
 
+2026-12-26 钱包/浏览器实测：用钱包页面内嵌的同一份 JS 签名代码导入 team
+密钥（地址与密钥文件一致）、生成新钱包 alice，team→alice 转 2.5 MK 在
+高度 7 上链、val4 节点查到余额 2.5 MK；alice→team 转回 0.5 MK 在高度 8
+上链，alice 余额 1.99 MK（含 0.01 手续费），累计销毁 0.002 MK。
+完整输出见 `docs/verification-wallet-2026-12-26.log`。
+
 ## 与主网的差距（诚实清单）
 1. **未经安全审计**；共识为简化 BFT（单轮投票、无完整 view-change/锁定规则
    证明），拜占庭容错未经形式化验证与对抗测试。
 2. **ML-DSA 抗量子签名未实现**，当前只有 Ed25519。
-3. **无 EVM 兼容层**、无智能合约；无钱包 App、区块浏览器、公开 RPC 网关。
+3. **无 EVM 兼容层**、无智能合约；钱包/区块浏览器已有测试网网页版
+   （web/），但无钱包 App、无公开 RPC 网关，API 无鉴权/无限流。
 4. 验证者集在创世固定：无质押/解质押/罚没（slashing）交易，无验证者动态进出。
 5. P2P 无加密与节点身份认证（明文 TCP），无 peer 发现（靠静态 peers 列表），
    无抗 DoS 限流；API 无鉴权。

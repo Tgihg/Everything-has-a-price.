@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MK 钱包（测试网）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:#0f1420; color:#e8ecf4; }
+  header { padding:16px; background:linear-gradient(135deg,#1b2a4a,#5a2a4a); }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:6px 0 0; font-size:13px; color:#c4b9dd; }
+  main { max-width:640px; margin:0 auto; padding:14px; }
+  .card { background:#182034; border:1px solid #273354; border-radius:12px;
+          padding:14px; margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  label { display:block; font-size:13px; color:#93a3c4; margin:10px 0 5px; }
+  input, textarea { width:100%; background:#0d1322; color:#e8ecf4; font-size:15px;
+    border:1px solid #33477a; border-radius:8px; padding:10px; }
+  textarea { min-height:64px; word-break:break-all; }
+  button { background:#3b6fe0; color:#fff; font-size:15px; padding:11px 16px;
+           border:none; border-radius:8px; cursor:pointer; }
+  button:active { opacity:.8; }
+  button:disabled { opacity:.45; }
+  button.ghost { background:#273354; }
+  button.danger { background:#8a3540; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row input { flex:1; min-width:0; }
+  .hint { font-size:12px; color:#93a3c4; margin-top:8px; line-height:1.6; }
+  .warn { background:#4a3a1f; border:1px solid #8a6d35; color:#ffe9bd;
+          border-radius:10px; padding:11px 12px; margin-bottom:14px;
+          font-size:14px; line-height:1.7; }
+  .err { display:none; background:#4a1f24; border:1px solid #8a3540; color:#ffd7db;
+         border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px;
+         word-break:break-all; }
+  .ok { display:none; background:#1f4a2e; border:1px solid #358a50; color:#c9f5d6;
+        border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px;
+        word-break:break-all; line-height:1.7; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;
+          word-break:break-all; }
+  .balance { font-size:30px; font-weight:700; }
+  .balance small { font-size:14px; color:#93a3c4; font-weight:400; }
+  #walletCard, #sendCard { display:none; }
+  footer { text-align:center; color:#6d7ea3; font-size:12px; padding:10px 16px 28px;
+           line-height:1.7; }
+  a { color:#7fa8f0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>👛 MK 钱包</h1>
+  <p>MAPK Mainnet Public Chain · 测试网（mapk-testnet-1）</p>
+</header>
+<main>
+  <div class="warn">⚠️ <b>测试网专用钱包。</b>测试币没有价值，<b>不要往这个地址转任何主网资产</b>。
+    私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
+    但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
+  <div class="err" id="err"></div>
+  <div class="ok" id="ok"></div>
+
+  <section class="card">
+    <h2>节点 API 地址</h2>
+    <div class="row">
+      <input id="api" inputmode="url" placeholder="http://127.0.0.1:27656">
+      <button id="saveApi">连接</button>
+    </div>
+    <div class="hint">默认连本机节点 <span class="mono">http://127.0.0.1:27656</span>。
+      在 mapk.love 远程打开时，需改成你节点的公网 API 地址（测试网 API 无鉴权，
+      公网暴露请走 HTTPS 反向代理）。查余额和发交易都走这个地址，签名在本地完成。</div>
+  </section>
+
+  <section class="card" id="createCard">
+    <h2>创建 / 导入钱包</h2>
+    <div class="row">
+      <button id="createBtn">🎲 生成新钱包</button>
+    </div>
+    <label>或导入私钥（64 字节私钥或 32 字节种子的十六进制）</label>
+    <textarea id="importKey" placeholder="粘贴私钥 hex…" autocomplete="off"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="importBtn" class="ghost">导入私钥</button>
+    </div>
+    <div class="hint">新钱包地址格式 mapk1 + 40 位十六进制，与链上账户一致。</div>
+  </section>
+
+  <section class="card" id="walletCard">
+    <h2>我的钱包</h2>
+    <label>地址</label>
+    <div class="mono" id="address">-</div>
+    <div class="row" style="margin-top:8px">
+      <button id="copyAddr" class="ghost">复制地址</button>
+      <button id="refreshBal" class="ghost">刷新余额</button>
+    </div>
+    <label>余额</label>
+    <div class="balance"><span id="balance">-</span> <small>MK</small></div>
+    <div class="hint" id="nonceHint">nonce：-</div>
+    <label>私钥备份</label>
+    <div class="row">
+      <button id="exportBtn" class="danger">导出私钥</button>
+      <button id="saveLocalBtn" class="ghost">保存到本机浏览器</button>
+      <button id="forgetBtn" class="ghost">退出并清除</button>
+    </div>
+    <div id="exportBox" style="display:none;margin-top:10px">
+      <div class="warn" style="margin-bottom:8px">🔑 下面是你的私钥（测试网）。抄下来离线保存，
+        不要截图发给任何人，不要存到云盘/聊天记录。</div>
+      <textarea id="exportKey" readonly></textarea>
+      <div class="row" style="margin-top:8px"><button id="copyKey" class="ghost">复制私钥</button></div>
+    </div>
+    <div class="hint" id="savedHint"></div>
+  </section>
+
+  <section class="card" id="sendCard">
+    <h2>转账</h2>
+    <label>收款地址</label>
+    <input id="toAddr" placeholder="mapk1…" autocomplete="off">
+    <label>金额（MK，最多 6 位小数）</label>
+    <input id="amount" inputmode="decimal" placeholder="例如 1.5">
+    <label>手续费（MK，最低 0.01；90% 给出块验证者，10% 销毁）</label>
+    <input id="fee" inputmode="decimal" value="0.01">
+    <div class="row" style="margin-top:12px">
+      <button id="sendBtn">本地签名并发送</button>
+    </div>
+    <div class="hint">发送流程：向节点查 nonce → 本地用私钥签名 → 提交已签名交易 →
+      等约 2 秒打包上链后自动刷新余额。私钥不出本机。</div>
+    <div id="txResult" class="hint" style="font-size:13px"></div>
+  </section>
+</main>
+<footer>
+  测试网钱包，未经审计、不可上主网。<br>
+  区块浏览器：<a href="mk-explorer.html">mk-explorer.html</a>
+</footer>
+<script id="mk-crypto">
+// MK 测试网钱包加密核心：Ed25519 签名（纯 JS BigInt 实现，算法按 RFC 8032）
+// + WebCrypto SHA-512/SHA-256。私钥只在本机浏览器内使用，绝不上传。
+// 地址格式与 Go 节点一致：mapk1 + hex(sha256(pubkey) 前 20 字节)
+// 交易签名消息与 Go 节点一致：mapk-testnet-1|tx|from|to|amount_umk|fee_umk|nonce
+'use strict';
+const MKCrypto = (() => {
+  const P = (1n << 255n) - 19n;
+  const L = (1n << 252n) + 27742317777372353535851937790883648493n;
+  const mod = (a) => { a %= P; return a < 0n ? a + P : a; };
+  function modPow(a, e) {
+    let r = 1n; a = mod(a);
+    while (e > 0n) { if (e & 1n) r = mod(r * a); a = mod(a * a); e >>= 1n; }
+    return r;
+  }
+  const modInv = (a) => modPow(a, P - 2n);
+  const D = mod(-121665n * modInv(121666n));
+  const I = modPow(2n, (P - 1n) / 4n);
+  // 基点 B：By = 4/5，Bx 由曲线方程解出并取偶数
+  const BY = mod(4n * modInv(5n));
+  let BX = (() => {
+    const u = mod((BY * BY - 1n) * modInv(D * BY * BY + 1n));
+    let x = modPow(u, (P + 3n) / 8n);
+    if (mod(x * x - u) !== 0n) x = mod(x * I);
+    if (x & 1n) x = P - x;
+    return x;
+  })();
+  // 扩展坐标点 [X, Y, Z, T]，x=X/Z, y=Y/Z, xy=T/Z
+  const B = [BX, BY, 1n, mod(BX * BY)];
+  const IDENTITY = [0n, 1n, 1n, 0n];
+  function pointAdd(p1, p2) {
+    const [x1, y1, z1, t1] = p1, [x2, y2, z2, t2] = p2;
+    const a = mod((y1 - x1) * (y2 - x2));
+    const b = mod((y1 + x1) * (y2 + x2));
+    const c = mod(2n * D * t1 * t2);
+    const d = mod(2n * z1 * z2);
+    const e = mod(b - a), f = mod(d - c), g = mod(d + c), h = mod(b + a);
+    return [mod(e * f), mod(g * h), mod(f * g), mod(e * h)];
+  }
+  function pointDouble(p1) {
+    const [x1, y1, z1] = p1;
+    const a = mod(x1 * x1), b = mod(y1 * y1), c = mod(2n * z1 * z1);
+    const d = mod(-a);
+    const e = mod((x1 + y1) * (x1 + y1) - a - b);
+    const g = mod(d + b), f = mod(g - c), h = mod(d - b);
+    return [mod(e * f), mod(g * h), mod(f * g), mod(e * h)];
+  }
+  function scalarMult(point, scalar) {
+    let result = IDENTITY, addend = point;
+    while (scalar > 0n) {
+      if (scalar & 1n) result = pointAdd(result, addend);
+      addend = pointDouble(addend);
+      scalar >>= 1n;
+    }
+    return result;
+  }
+  function encodePoint(point) {
+    const [x, y, z] = point;
+    const zi = modInv(z);
+    const ax = mod(x * zi), ay = mod(y * zi);
+    const bytes = bigintToLE(ay, 32);
+    if (ax & 1n) bytes[31] |= 0x80;
+    return bytes;
+  }
+  function bigintToLE(n, len) {
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i++) { out[i] = Number(n & 0xffn); n >>= 8n; }
+    return out;
+  }
+  function leToBigint(bytes) {
+    let n = 0n;
+    for (let i = bytes.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(bytes[i]);
+    return n;
+  }
+  const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  function fromHex(hex) {
+    hex = hex.trim().toLowerCase().replace(/^0x/, '');
+    if (!/^[0-9a-f]*$/.test(hex) || hex.length % 2) throw new Error('不是有效的十六进制');
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+  async function sha(algo, bytes) {
+    return new Uint8Array(await crypto.subtle.digest(algo, bytes));
+  }
+  function concat(...arrays) {
+    const total = arrays.reduce((s, a) => s + a.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const a of arrays) { out.set(a, off); off += a.length; }
+    return out;
+  }
+  // 由 32 字节种子派生密钥：返回 {seed, pubkey, address, privkeyHex(64字节 seed+pubkey，与 Go 密钥文件一致)}
+  async function keypairFromSeed(seed) {
+    if (seed.length !== 32) throw new Error('私钥种子必须是 32 字节');
+    const h = await sha('SHA-512', seed);
+    const aBytes = h.slice(0, 32);
+    aBytes[0] &= 248; aBytes[31] &= 63; aBytes[31] |= 64;
+    const a = leToBigint(aBytes);
+    const pubkey = encodePoint(scalarMult(B, a));
+    const addrHash = await sha('SHA-256', pubkey);
+    return {
+      seed, pubkey, prefix: h.slice(32, 64), scalar: a,
+      address: 'mapk1' + toHex(addrHash.slice(0, 20)),
+      pubkeyHex: toHex(pubkey),
+      privkeyHex: toHex(concat(seed, pubkey)),
+    };
+  }
+  function generateSeed() {
+    const seed = new Uint8Array(32);
+    crypto.getRandomValues(seed);
+    return seed;
+  }
+  // 导入私钥：接受 64 字节（seed+pubkey，Go 密钥文件格式）或 32 字节种子
+  async function importPrivkey(hex) {
+    const bytes = fromHex(hex);
+    if (bytes.length === 64) {
+      const kp = await keypairFromSeed(bytes.slice(0, 32));
+      if (toHex(bytes.slice(32)) !== kp.pubkeyHex) throw new Error('私钥后半段与公钥不匹配');
+      return kp;
+    }
+    if (bytes.length === 32) return keypairFromSeed(bytes);
+    throw new Error('私钥长度不对：需要 32 字节种子或 64 字节私钥的十六进制');
+  }
+  async function sign(kp, messageBytes) {
+    const rHash = await sha('SHA-512', concat(kp.prefix, messageBytes));
+    const r = leToBigint(rHash) % L;
+    const rEnc = encodePoint(scalarMult(B, r));
+    const kHash = await sha('SHA-512', concat(rEnc, kp.pubkey, messageBytes));
+    const k = leToBigint(kHash) % L;
+    const s = (r + k * kp.scalar) % L;
+    return concat(rEnc, bigintToLE(s, 32));
+  }
+  // 构造并签名转账交易，字段与节点 POST /tx 一致
+  async function signTx(kp, to, amountUMK, feeUMK, nonce) {
+    const msg = `mapk-testnet-1|tx|${kp.address}|${to}|${amountUMK}|${feeUMK}|${nonce}`;
+    const sig = await sign(kp, new TextEncoder().encode(msg));
+    return {
+      from: kp.address, to, amount_umk: amountUMK, fee_umk: feeUMK,
+      nonce, pubkey_hex: kp.pubkeyHex, sig_hex: toHex(sig),
+    };
+  }
+  return { keypairFromSeed, generateSeed, importPrivkey, sign, signTx, toHex, fromHex };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
+</script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let apiBase = localStorage.getItem('mk_api_base') || 'http://127.0.0.1:27656';
+$('api').value = apiBase;
+let kp = null; // 当前钱包 {address, pubkeyHex, privkeyHex, ...}
+
+function showErr(msg) {
+  const e = $('err');
+  if (msg) { e.textContent = '⚠️ ' + msg; e.style.display = 'block'; }
+  else e.style.display = 'none';
+}
+function showOk(msg) {
+  const e = $('ok');
+  if (msg) { e.innerHTML = msg; e.style.display = 'block'; }
+  else e.style.display = 'none';
+}
+async function api(path, opts) {
+  const resp = await fetch(apiBase.replace(/\/+$/,'') + path, opts);
+  const text = await resp.text();
+  if (!resp.ok) throw new Error('节点返回 ' + resp.status + '：' + text.trim());
+  return JSON.parse(text);
+}
+// MK 字符串 -> umk 整数（精确解析，最多 6 位小数）
+function parseMK(s) {
+  s = String(s).trim();
+  if (!/^\d+(\.\d{1,6})?$/.test(s)) throw new Error('金额格式不对（最多 6 位小数）');
+  const [whole, frac = ''] = s.split('.');
+  return Number(whole) * 1e6 + Number((frac + '000000').slice(0, 6));
+}
+
+async function refreshBalance() {
+  if (!kp) return;
+  try {
+    const a = await api('/account?address=' + encodeURIComponent(kp.address));
+    $('balance').textContent = a.balance_mk;
+    $('nonceHint').textContent = 'nonce：' + a.nonce + '（已发交易数）· 节点：' + apiBase;
+    showErr('');
+    return a;
+  } catch (e) {
+    $('balance').textContent = '-';
+    showErr('查余额失败，连不上节点 API（' + apiBase + '）：' + e.message);
+    return null;
+  }
+}
+
+function setWallet(newKp, note) {
+  kp = newKp;
+  $('address').textContent = kp.address;
+  $('walletCard').style.display = 'block';
+  $('sendCard').style.display = 'block';
+  $('exportBox').style.display = 'none';
+  $('savedHint').textContent =
+    localStorage.getItem('mk_wallet_privkey') === kp.privkeyHex
+      ? '私钥已保存在本机浏览器（localStorage），下次打开自动恢复。'
+      : '私钥尚未保存到本机浏览器，刷新页面后需要重新导入（或点上面保存）。';
+  if (note) showOk(note);
+  refreshBalance();
+}
+
+$('createBtn').addEventListener('click', async () => {
+  try {
+    showErr(''); showOk('');
+    const newKp = await MKCrypto.keypairFromSeed(MKCrypto.generateSeed());
+    setWallet(newKp, '🎉 新钱包已生成。先点「导出私钥」备份，再往地址里转测试币。');
+  } catch (e) { showErr('生成钱包失败：' + e.message); }
+});
+$('importBtn').addEventListener('click', async () => {
+  try {
+    showErr(''); showOk('');
+    const newKp = await MKCrypto.importPrivkey($('importKey').value);
+    $('importKey').value = '';
+    setWallet(newKp, '✅ 钱包导入成功。');
+  } catch (e) { showErr('导入失败：' + e.message); }
+});
+$('exportBtn').addEventListener('click', () => {
+  if (!kp) return;
+  if (!confirm('确定要显示私钥吗？周围没人偷看再点确定。')) return;
+  $('exportKey').value = kp.privkeyHex;
+  $('exportBox').style.display = 'block';
+});
+$('copyKey').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('exportKey').value);
+  showOk('私钥已复制，粘贴到安全的地方后记得清剪贴板。');
+});
+$('copyAddr').addEventListener('click', async () => {
+  if (!kp) return;
+  await navigator.clipboard.writeText(kp.address);
+  showOk('地址已复制：<span class="mono">' + kp.address + '</span>');
+});
+$('saveLocalBtn').addEventListener('click', () => {
+  if (!kp) return;
+  if (!confirm('把私钥存进本机浏览器？方便下次打开，但能打开这台手机浏览器的人也能用这个钱包。')) return;
+  localStorage.setItem('mk_wallet_privkey', kp.privkeyHex);
+  setWallet(kp, '已保存到本机浏览器。');
+});
+$('forgetBtn').addEventListener('click', () => {
+  if (!confirm('退出钱包并清除本机保存的私钥？没备份的话币就找不回来了。')) return;
+  localStorage.removeItem('mk_wallet_privkey');
+  kp = null;
+  $('walletCard').style.display = 'none';
+  $('sendCard').style.display = 'none';
+  showOk('已退出，私钥已从本机清除。');
+});
+$('refreshBal').addEventListener('click', refreshBalance);
+$('saveApi').addEventListener('click', () => {
+  apiBase = $('api').value.trim() || 'http://127.0.0.1:27656';
+  localStorage.setItem('mk_api_base', apiBase);
+  showOk('节点 API 已切换到 ' + apiBase);
+  refreshBalance();
+});
+
+$('sendBtn').addEventListener('click', async () => {
+  if (!kp) return;
+  showErr(''); showOk('');
+  const to = $('toAddr').value.trim();
+  if (!/^mapk1[0-9a-f]{40}$/.test(to)) { showErr('收款地址格式不对，应为 mapk1 + 40 位十六进制'); return; }
+  let amountUMK, feeUMK;
+  try {
+    amountUMK = parseMK($('amount').value);
+    feeUMK = parseMK($('fee').value);
+  } catch (e) { showErr(e.message); return; }
+  if (amountUMK <= 0) { showErr('金额必须大于 0'); return; }
+  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  const btn = $('sendBtn');
+  btn.disabled = true;
+  try {
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    if (acct.balance_umk < amountUMK + feeUMK) {
+      throw new Error('余额不足：余额 ' + acct.balance_mk + ' MK，需要 ' +
+        ((amountUMK + feeUMK) / 1e6) + ' MK（含手续费）');
+    }
+    const tx = await MKCrypto.signTx(kp, to, amountUMK, feeUMK, acct.nonce);
+    const resp = await api('/tx', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(tx),
+    });
+    $('txResult').innerHTML = '交易已提交，ID <span class="mono">' + resp.tx_id +
+      '</span>，等待打包上链…';
+    // 轮询确认（2 秒/块，最多等约 30 秒）
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      try {
+        const st = await api('/tx?id=' + resp.tx_id);
+        if (st.status === 'confirmed') {
+          $('txResult').innerHTML = '✅ 已上链！区块高度 ' + st.height +
+            '，交易ID <span class="mono">' + resp.tx_id + '</span>';
+          break;
+        }
+      } catch (_) { /* 还没查到，继续等 */ }
+      if (i === 29) $('txResult').innerHTML =
+        '交易已提交但 30 秒内未确认，ID <span class="mono">' + resp.tx_id +
+        '</span>，可在区块浏览器查询。';
+    }
+    await refreshBalance();
+  } catch (e) {
+    showErr('发送失败：' + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// 打开页面时恢复本机保存的钱包
+(async () => {
+  const saved = localStorage.getItem('mk_wallet_privkey');
+  if (saved) {
+    try { setWallet(await MKCrypto.importPrivkey(saved)); }
+    catch (_) { localStorage.removeItem('mk_wallet_privkey'); }
+  }
+})();
+</script>
+</body>
+</html>

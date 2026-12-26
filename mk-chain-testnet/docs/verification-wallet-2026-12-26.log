@@ -1,0 +1,17 @@
+team 地址(JS导入): mapk1c3bfe0cc1f1eea22e1fa0026b0b6d96bafbefeb3
+team 地址(密钥文件): mapk1c3bfe0cc1f1eea22e1fa0026b0b6d96bafbefeb3 一致: true
+alice 新钱包地址: mapk15f2a3181934a84f041525afe371771bf431bbcfe
+alice 初始余额: 0 MK
+team->alice 2.5 MK 发送前余额 5000000 MK nonce=0
+team->alice 2.5 MK 已提交 tx_id=3ab21b404699bc1f0e6435c08ea3efdfd5256707094ea3f722eb3ad6a9caffec
+team->alice 2.5 MK 已上链 height=7
+alice 到账后余额(val4节点查询): 2.5 MK nonce= 0
+alice->team 0.5 MK 发送前余额 2.5 MK nonce=0
+alice->team 0.5 MK 已提交 tx_id=0eefc5cf50bd4480a7040aaf4bd7423486bc1219c17beccf7ee5ee837977fd18
+alice->team 0.5 MK 已上链 height=8
+alice 转回后余额: 1.99 MK (期望 1.99) nonce= 1
+链状态 height= 8 issued= 10000040 burned= 0.002 MK
+最近5块中含交易区块: #8 txs=1, #7 txs=1
+区块详情字段: hash,height,prev_hash,proposer,proposer_name,proposer_sig_hex,reward_mk,reward_umk,round,timestamp_unix,tx_count,txs
+交易字段: tx_id,from,to,amount_umk,fee_umk,nonce,pubkey_hex,sig_hex
+ALL_OK

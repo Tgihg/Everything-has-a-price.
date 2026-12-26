@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"sort"
-	"strconv"
 	"sync"
 	"time"
 
@@ -158,12 +157,7 @@ func (n *Node) Start() error {
 	n.wg.Add(1)
 	go n.consensusLoop()
 	if n.cfg.APIAddr != "" {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/status", n.handleStatus)
-		mux.HandleFunc("/account", n.handleAccount)
-		mux.HandleFunc("/tx", n.handleTx)
-		mux.HandleFunc("/block", n.handleBlock)
-		n.apiSrv = &http.Server{Addr: n.cfg.APIAddr, Handler: mux}
+		n.apiSrv = &http.Server{Addr: n.cfg.APIAddr, Handler: n.apiHandler()}
 		go func() {
 			if err := n.apiSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				n.logger.Printf("API 服务错误: %v", err)
@@ -638,59 +632,4 @@ func (n *Node) SubmitTx(tx *Tx) error {
 	n.logger.Printf("收到交易 %s from=%s to=%s amount=%d umk fee=%d umk nonce=%d",
 		tx.ID()[:12], tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce)
 	return nil
-}
-
-// ---------- HTTP API ----------
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(v)
-}
-
-func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	writeJSON(w, map[string]any{
-		"chain_id": n.cfg.Genesis.ChainID, "node": n.cfg.Key.Name, "address": n.ID(),
-		"validator": n.IsValidator(), "height": n.state.Height, "last_hash": n.state.LastHash,
-		"validators": len(n.cfg.Genesis.Validators), "peers": len(n.peers),
-		"mempool": len(n.mempool), "total_issued_umk": n.state.TotalIssuedUMK,
-		"total_burned_umk": n.state.TotalBurnedUMK,
-	})
-}
-
-func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
-	addr := r.URL.Query().Get("address")
-	bal, nonce := n.Balance(addr)
-	writeJSON(w, map[string]any{"address": addr, "balance_umk": bal, "nonce": nonce})
-}
-
-func (n *Node) handleTx(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	var tx Tx
-	if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := n.SubmitTx(&tx); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	writeJSON(w, map[string]any{"tx_id": tx.ID(), "status": "in mempool"})
-}
-
-func (n *Node) handleBlock(w http.ResponseWriter, r *http.Request) {
-	h, _ := strconv.ParseInt(r.URL.Query().Get("height"), 10, 64)
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	for _, cb := range n.blocks {
-		if cb.Block.Height == h {
-			writeJSON(w, cb)
-			return
-		}
-	}
-	http.Error(w, "block not found", http.StatusNotFound)
 }
