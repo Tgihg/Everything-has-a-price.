@@ -19,6 +19,11 @@ button:disabled{opacity:.5}.row{display:flex;justify-content:space-between;paddi
 <button id="propose" disabled>发起转账提案</button>
 <button id="approve" disabled>发起授权提案（approve）</button>
 <button id="sub" disabled>发起提案：创建子账号</button></div>
+<div class="card"><h3>签署提案</h3>
+<input id="signId" placeholder="提案编号（例如 0）">
+<button id="oneClick" disabled>一键签署（确认 + 达阈值自动执行）</button>
+<button id="onlyConfirm" disabled>只确认</button>
+<button id="onlyExecute" disabled>只执行</button></div>
 <div class="card"><h3>全部提案</h3><div id="props">-</div></div>
 <div class="card"><h3>子账号 / 自动化任务 / 守护人</h3><div id="misc">-</div></div>
 <div class="card"><h3>日志</h3><pre id="log"></pre></div>
@@ -1152,7 +1157,7 @@ document.getElementById('connect').onclick=async()=>{try{
  try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:'0xc4'}]});}catch(e){}
  signer=await provider.getSigner();
  document.getElementById('me').textContent='已连接：'+await signer.getAddress();
- ['load','propose','approve','sub'].forEach(id=>document.getElementById(id).disabled=false);
+ ['load','propose','approve','sub','oneClick','onlyConfirm','onlyExecute'].forEach(id=>document.getElementById(id).disabled=false);
  log('连接成功');loadAll();
 }catch(e){log('连接失败：'+(e.shortMessage||e.message||e));}};
 async function loadAll(){try{const w=wallet();const th=await w.threshold(),oc=await w.ownersCount(),tc=await w.txCount();
@@ -1166,15 +1171,15 @@ async function loadAll(){try{const w=wallet();const th=await w.threshold(),oc=aw
   const hid=hidden.includes(a);
   bh+='<div class="row"><span>'+k+'<div class="small">'+a+'</div></span><span><b>'+(hid?'***':ethers.formatUnits(bal,d))+'</b> <a href="#" onclick="toggleHide(\''+a+'\');return false;">'+(hid?'显示':'隐藏')+'</a></span></div>';}
  document.getElementById('bals').innerHTML=bh||'钱包里暂无代币余额';
- let eh='';for(const[n,a]of POOLS){const c=new ethers.Contract(a,['function stakedOf(address) view returns(uint256)','function earned(address) view returns(uint256)','function totalStaked() view returns(uint256)','function rewardPool() view returns(uint256)'],provider);
+ let eh='';try{for(const[n,a]of POOLS){const c=new ethers.Contract(a,['function stakedOf(address) view returns(uint256)','function earned(address) view returns(uint256)','function totalStaked() view returns(uint256)','function rewardPool() view returns(uint256)'],provider);
   eh+='<div class="row"><span>'+n+' 已质押</span><b>'+ethers.formatEther(await c.stakedOf(wa()))+' MAPK</b></div><div class="row"><span>'+n+' 待领收益</span><b>'+ethers.formatEther(await c.earned(wa()))+' MAPK</b></div><div class="row"><span>'+n+' 总质押/奖励池</span><b>'+ethers.formatEther(await c.totalStaked())+' / '+ethers.formatEther(await c.rewardPool())+'</b></div>';}
  const ny=new ethers.Contract(TOKENS.NYMK[0],['function tokensPerUsd() view returns(uint256)','function totalSupply() view returns(uint256)'],provider);
  eh+='<div class="row"><span>NYMK 兑换率</span><b>1 USD = '+ethers.formatEther(await ny.tokensPerUsd())+' NYMK</b></div><div class="row"><span>NYMK 总供应</span><b>'+ethers.formatEther(await ny.totalSupply())+'</b></div>';
- document.getElementById('earn').innerHTML=eh;
+ document.getElementById('earn').innerHTML=eh;}catch(e){document.getElementById('earn').innerHTML='理财读取失败：'+(e.shortMessage||e.message||e);}
  let ph=Number(tc)==0?'暂无提案':'';
  for(let i=0;i<Number(tc);i++){const t=await w.txs(i);const conf=Number(t.confirmations);
   ph+='<div class="prop"><b>提案 #'+i+'</b> '+(t.executed?'✅已执行':'⏳待执行')+'<div class="small">目标：'+t.target+'<br>金额：'+ethers.formatEther(t.value)+' OKB<br>确认：'+conf+' / '+th+'</div>'
-  +(t.executed?'':'<button onclick="act(\'confirm\','+i+')">确认 #'+i+'</button><button onclick="act(\'execute\','+i+')">执行 #'+i+'</button>')+'</div>';}
+  +(t.executed?'':'<button onclick="oneClickSign('+i+')">一键签署 #'+i+'</button><button onclick="act(\'confirm\','+i+')">确认 #'+i+'</button><button onclick="act(\'execute\','+i+')">执行 #'+i+'</button>')+'</div>';}
  document.getElementById('props').innerHTML=ph;
  const sc=await w.subAccountsCount(),kc=await w.tasksCount();let guards=[];for(let i=0;i<20;i++){try{guards.push(await w.guardians(i));}catch(e){break;}}const gc=guards.length;
  let mh='<div class="row"><span>子账号数</span><b>'+sc+'</b></div>';
@@ -1186,6 +1191,17 @@ async function loadAll(){try{const w=wallet();const th=await w.threshold(),oc=aw
  document.getElementById('misc').innerHTML=mh;
  log('刷新完成');
 }catch(e){log('刷新失败：'+(e.shortMessage||e.message||e));}}
+window.oneClickSign=async i=>{try{const w=wallet();const t=await w.txs(i);const th=Number(await w.threshold());
+ const me=await signer.getAddress();const already=await w.confirmed(i,me);
+ if(!already){log('确认提案 #'+i+' …');const tx=await w.confirm(i);log('交易：'+tx.hash);await tx.wait();log('确认成功');}
+ const t2=await w.txs(i);
+ if(Number(t2.confirmations)>=th&&!t2.executed){log('已达阈值，执行提案 #'+i+' …');const tx2=await w.execute(i);log('交易：'+tx2.hash);await tx2.wait();log('执行成功 ✅');}
+ else if(!t2.executed){log('已确认 '+t2.confirmations+'/'+th+'，还需其他 owner 签署');}
+ loadAll();}catch(e){log('签署失败：'+(e.shortMessage||e.message||e));}};
+const signIdVal=()=>document.getElementById('signId').value.trim();
+document.getElementById('oneClick').onclick=()=>{const i=signIdVal();if(i===''){log('先填提案编号');return;}oneClickSign(Number(i));};
+document.getElementById('onlyConfirm').onclick=()=>{const i=signIdVal();if(i===''){log('先填提案编号');return;}act('confirm',Number(i));};
+document.getElementById('onlyExecute').onclick=()=>{const i=signIdVal();if(i===''){log('先填提案编号');return;}act('execute',Number(i));};
 window.toggleHide=a=>{let h=JSON.parse(localStorage.getItem('hiddenToks')||'[]');
  h=h.includes(a)?h.filter(x=>x!==a):[...h,a];localStorage.setItem('hiddenToks',JSON.stringify(h));loadAll();};
 window.act=async(fn,i)=>{try{log(fn+' #'+i+' …');const tx=await wallet()[fn](i);log('交易：'+tx.hash);await tx.wait();log('成功');loadAll();}catch(e){log('失败：'+(e.shortMessage||e.message||e));}};
