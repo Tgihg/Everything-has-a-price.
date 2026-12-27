@@ -60,7 +60,7 @@ func TestAPIEndpoints(t *testing.T) {
 		t.Fatalf("/status code=%d cors=%q", code, hdr.Get("Access-Control-Allow-Origin"))
 	}
 	if status["height"].(float64) != 1 || status["validators"].(float64) != 4 ||
-		status["total_issued_mk"] != "10048005" || status["last_hash"] != b.Hash {
+		status["total_issued_mk"] != "10000005" || status["last_hash"] != b.Hash {
 		t.Errorf("bad /status: %v", status)
 	}
 

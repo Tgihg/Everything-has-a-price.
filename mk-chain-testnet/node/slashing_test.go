@@ -70,7 +70,7 @@ func TestDoubleSignSlash(t *testing.T) {
 		t.Errorf("total slashed = %d/%d, want 600 MK", st.TotalSlashedUMK, s.TotalSlashedUMK)
 	}
 	// 举报奖励 10% = 60 MK 给 team，其余 540 MK 销毁
-	if s.Balances[team.Address] != types.PremineTeamUMK+60_000_000 {
+	if s.Balances[team.Address] != types.PremineTeamUMK-4*types.ValidatorMinStakeUMK+60_000_000 {
 		t.Errorf("reporter balance = %d, want premine + 60 MK", s.Balances[team.Address])
 	}
 	if s.TotalBurnedUMK != 540_000_000 {

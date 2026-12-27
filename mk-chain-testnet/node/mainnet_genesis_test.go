@@ -86,3 +86,17 @@ func TestMainnetGenesisAndCrossChainReplay(t *testing.T) {
 		t.Error("invalid chain_id must be rejected")
 	}
 }
+
+// 主网创世文件本身必须能通过校验（预挖+验证者质押合计1000万）
+func TestMainnetGenesisFileValid(t *testing.T) {
+	g, err := LoadGenesis("../config/genesis-mainnet.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if g.ChainID != "mapk-mainnet-1" || len(g.Validators) != 4 {
+		t.Fatalf("bad mainnet genesis: chain=%s validators=%d", g.ChainID, len(g.Validators))
+	}
+}

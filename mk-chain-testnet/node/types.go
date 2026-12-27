@@ -400,9 +400,12 @@ func (g *Genesis) Validate() error {
 		}
 		total += amt
 	}
+	for _, v := range g.Validators {
+		total += v.StakeUMK
+	}
 	var want int64 = types.PremineTeamUMK + types.PremineAirdropUMK + types.PremineLiquidityUMK
 	if total != want {
-		return fmt.Errorf("premine allocations total %d umk, want %d (10,000,000 MK)", total, want)
+		return fmt.Errorf("genesis total (allocations+validator stakes) %d umk, want %d (10,000,000 MK)", total, want)
 	}
 	return nil
 }

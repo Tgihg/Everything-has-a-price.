@@ -224,7 +224,7 @@ func TestAutoCompoundThresholdAndToggle(t *testing.T) {
 
 	// 低于阈值不触发
 	amt := del.AmountUMK
-	del.RewardUMK = s.AutoCompoundMinUMK - 1
+	del.RewardUMK = 0 // 本块新增收益份额 < 阈值，不应触发
 	applyTestBlock(t, s, keys)
 	del = s.Delegations[val.Address][alice.Address]
 	if del.AmountUMK != amt {

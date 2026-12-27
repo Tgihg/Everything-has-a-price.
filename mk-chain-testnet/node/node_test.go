@@ -32,7 +32,7 @@ func testGenesis(t *testing.T, nVal int) (*Genesis, []*KeyFile, *KeyFile) {
 	}
 	airdrop, _ := GenerateKey("airdrop")
 	liquidity, _ := GenerateKey("liquidity")
-	g.Allocations[team.Address] = types.PremineTeamUMK
+	g.Allocations[team.Address] = types.PremineTeamUMK - int64(nVal)*types.ValidatorMinStakeUMK
 	g.Allocations[airdrop.Address] = types.PremineAirdropUMK
 	g.Allocations[liquidity.Address] = types.PremineLiquidityUMK
 	if err := g.Validate(); err != nil {

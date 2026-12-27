@@ -184,7 +184,7 @@ func cmdInitTestnet(args []string) error {
 		name string
 		amt  int64
 	}{
-		{"team", types.PremineTeamUMK},
+		{"team", types.PremineTeamUMK - int64(*nVal)*types.ValidatorMinStakeUMK},
 		{"airdrop", types.PremineAirdropUMK},
 		{"liquidity", types.PremineLiquidityUMK},
 	}
