@@ -1,0 +1,51 @@
+{
+  "_comment": "MK 主网创世（2026-12-27 定版参数，预挖地址已填：团队500万/空投250万/流动性250万）。验证者占位符替换为真实混合公钥后才能启动。",
+  "allocations_umk": {
+    "mapk16f3a33263da54a0ab8cebe5615d1075dd70fc9b2": 5000000000000,
+    "mapk1727f5299e32a8582ba494bf0132b16eff8623a32": 2500000000000,
+    "mapk1d9d704815e5f2eff8c3c954798fa8064c49decd5": 2500000000000
+  },
+  "chain_id": "mapk-mainnet-1",
+  "chain_name": "MAPK Mainnet Public Chain",
+  "commission_delay_blocks": 100,
+  "default_commission_bps": 1000,
+  "downtime_miss_threshold_bps": 5000,
+  "downtime_window_blocks": 1000,
+  "jail_blocks": 43200,
+  "max_commission_bps": 5000,
+  "min_delegation_umk": 1000000,
+  "slash_double_sign_bps": 500,
+  "slash_reporter_reward_bps": 1000,
+  "unbonding_blocks": 302400,
+  "validators": [
+    {
+      "address": "REPLACE_WITH_VALIDATOR1_ADDRESS",
+      "mldsa_pubkey_hex": "REPLACE_WITH_VALIDATOR1_MLDSA44_PUBKEY_HEX",
+      "name": "val1",
+      "pubkey_hex": "REPLACE_WITH_VALIDATOR1_ED25519_PUBKEY_HEX",
+      "stake_umk": 12000000000
+    },
+    {
+      "address": "REPLACE_WITH_VALIDATOR2_ADDRESS",
+      "mldsa_pubkey_hex": "REPLACE_WITH_VALIDATOR2_MLDSA44_PUBKEY_HEX",
+      "name": "val2",
+      "pubkey_hex": "REPLACE_WITH_VALIDATOR2_ED25519_PUBKEY_HEX",
+      "stake_umk": 12000000000
+    },
+    {
+      "address": "REPLACE_WITH_VALIDATOR3_ADDRESS",
+      "mldsa_pubkey_hex": "REPLACE_WITH_VALIDATOR3_MLDSA44_PUBKEY_HEX",
+      "name": "val3",
+      "pubkey_hex": "REPLACE_WITH_VALIDATOR3_ED25519_PUBKEY_HEX",
+      "stake_umk": 12000000000
+    },
+    {
+      "address": "REPLACE_WITH_VALIDATOR4_ADDRESS",
+      "mldsa_pubkey_hex": "REPLACE_WITH_VALIDATOR4_MLDSA44_PUBKEY_HEX",
+      "name": "val4",
+      "pubkey_hex": "REPLACE_WITH_VALIDATOR4_ED25519_PUBKEY_HEX",
+      "stake_umk": 12000000000
+    }
+  ],
+  "valset_delay_blocks": 10
+}
