@@ -341,6 +341,31 @@
       a { color: #111 !important; text-decoration: none !important; }
       footer { border-top: 1px solid #bbb !important; padding-bottom: 0; }
     }
+
+    /* ===== 2026-12-27 美化 + 多页面 ===== */
+    body{background:radial-gradient(900px 500px at 15% -5%,rgba(47,125,255,.28),transparent 60%),radial-gradient(800px 480px at 90% 0%,rgba(255,95,183,.14),transparent 60%),radial-gradient(700px 600px at 50% 110%,rgba(53,216,255,.12),transparent 60%),linear-gradient(180deg,#071126,#050b18 48%,#071426)}
+    .site-nav{background:rgba(5,11,24,.72);box-shadow:0 10px 34px rgba(0,0,0,.35)}
+    .nav-links a{padding:7px 12px;border:1px solid transparent;border-radius:999px}
+    .nav-links a:hover{border-color:rgba(53,216,255,.35);background:rgba(53,216,255,.08)}
+    .nav-links a.active{color:#06111f;background:linear-gradient(135deg,var(--yellow),#ffb93f);border-color:transparent;box-shadow:0 6px 18px rgba(255,216,77,.28)}
+    .nav-links a.active::before{color:#06111f;opacity:.75}
+    .nav-links a.active::after{width:0}
+    .hero-name{background:linear-gradient(92deg,#fff 20%,#9fe8ff 55%,#ffd84d 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .hero-name span{-webkit-text-stroke:1.5px rgba(53,216,255,.85);color:transparent}
+    .hud-panel{border-radius:16px;background:linear-gradient(180deg,rgba(24,52,96,.82),rgba(8,22,45,.9));backdrop-filter:blur(8px)}
+    .section-title{background:linear-gradient(90deg,#fff,#bfe6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .tag{border-radius:999px}
+    .page{display:none}
+    .page.active{display:block;animation:pageIn .45s cubic-bezier(.2,.8,.2,1)}
+    @keyframes pageIn{from{opacity:0;transform:translateY(16px) scale(.995)}to{opacity:1;transform:none}}
+    .page-nav{display:flex;justify-content:space-between;gap:12px;margin:8px auto 34px;width:var(--container)}
+    .page-nav button{flex:1;min-height:50px;padding:12px 16px;border-radius:14px;border:1px solid rgba(53,216,255,.35);background:rgba(53,216,255,.07);color:var(--text);font-weight:900;cursor:pointer;transition:.22s}
+    .page-nav button:hover:not(:disabled){background:rgba(53,216,255,.16);transform:translateY(-2px)}
+    .page-nav button:disabled{opacity:.32;cursor:default}
+    .page-dots{display:flex;justify-content:center;gap:8px;margin:0 0 26px}
+    .page-dots i{width:8px;height:8px;border-radius:999px;background:rgba(157,180,208,.35);transition:.25s}
+    .page-dots i.on{width:26px;background:linear-gradient(90deg,var(--yellow),var(--cyan))}
+    @media print{.page{display:block!important}.page-nav,.page-dots{display:none!important}}
   </style>
 </head>
 
@@ -361,6 +386,7 @@
         <span class="brand-text"><small>SCHALE ARCHIVE</small><span>刘德华的个人档案</span></span>
       </a>
       <nav class="nav-links" aria-label="页面锚点导航">
+        <a href="#home" data-index="00">首页</a>
         <a href="#about" data-index="01">关于</a>
         <a href="#experience" data-index="02">经历</a>
         <a href="#skills" data-index="03">技能</a>
@@ -499,7 +525,7 @@
       </div>
     </section>
 
-    <section class="section" style="padding-top:0"><div class="container">
+    <section class="section" id="portfolio" style="padding-top:0"><div class="container">
         <div class="hud-panel content-panel reveal" style="margin-top:22px">
           <h3 class="panel-title">资产结构快照 / PORTFOLIO MIX</h3>
           <p class="section-desc" style="margin-bottom:18px">2026-12-11 盘点口径，只公开占比约数，不公开金额与账户。现金类 + 基金理财约 45% 为低波动资产，波动主要来自加密与代币化股票。个人学习记录，不构成投资建议。</p>
@@ -751,6 +777,71 @@
           }
         });
       }
+    })();
+  </script>
+
+  <script>
+    (function(){
+      var pages=[
+        {id:'home',label:'首页',els:['.hero']},
+        {id:'about',label:'关于',els:['#about']},
+        {id:'experience',label:'经历',els:['#experience']},
+        {id:'skills',label:'技能',els:['#skills','#portfolio']},
+        {id:'archive',label:'档案',els:['#archive']},
+        {id:'works',label:'作品',els:['#works']},
+        {id:'contact',label:'联系',els:['#contact']}
+      ];
+      pages.forEach(function(pg){pg.nodes=[];pg.els.forEach(function(sel){var n=document.querySelector(sel);if(n){n.classList.add('page');pg.nodes.push(n);}});});
+      var main=document.querySelector('main');
+      var nav=document.createElement('div');nav.className='page-nav';
+      var prev=document.createElement('button');var next=document.createElement('button');
+      nav.appendChild(prev);nav.appendChild(next);main.appendChild(nav);
+      var dots=document.createElement('div');dots.className='page-dots';
+      pages.forEach(function(){dots.appendChild(document.createElement('i'));});
+      main.appendChild(dots);
+      var cur=0;
+      function show(i,push){
+        cur=Math.max(0,Math.min(pages.length-1,i));
+        pages.forEach(function(pg,idx){pg.nodes.forEach(function(n){n.classList.toggle('active',idx===cur);});});
+        document.querySelectorAll('.nav-links a').forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+pages[cur].id);});
+        Array.prototype.forEach.call(dots.children,function(d,idx){d.classList.toggle('on',idx===cur);});
+        prev.disabled=cur===0;next.disabled=cur===pages.length-1;
+        prev.textContent=cur>0?'← '+pages[cur-1].label:'← 已是第一页';
+        next.textContent=cur<pages.length-1?pages[cur+1].label+' →':'已是最后一页 →';
+        pages[cur].nodes.forEach(function(n){n.querySelectorAll('.reveal').forEach(function(r){r.classList.add('is-visible');});var sg=n.querySelector('#skill-grid');if(sg)sg.classList.add('in-view');});
+        window.scrollTo({top:0,behavior:'instant'});
+        if(push&&location.hash!=='#'+pages[cur].id)history.pushState(null,'','#'+pages[cur].id);
+        document.title='刘德华的个人主页 · '+pages[cur].label;
+      }
+      prev.onclick=function(){show(cur-1,true);};
+      next.onclick=function(){show(cur+1,true);};
+      document.querySelectorAll('.nav-links a,.brand').forEach(function(a){
+        a.addEventListener('click',function(e){
+          var href=a.getAttribute('href')||'';
+          var id=href==='#top'?'home':href.replace('#','');
+          var idx=pages.findIndex(function(pg){return pg.id===id;});
+          if(idx>=0){e.preventDefault();show(idx,true);}
+        });
+      });
+      document.querySelectorAll('a[href^="#"]').forEach(function(a){
+        if(a.closest('.nav-links')||a.classList.contains('brand'))return;
+        a.addEventListener('click',function(e){
+          var id=a.getAttribute('href').replace('#','');
+          var idx=pages.findIndex(function(pg){return pg.id===id;});
+          if(idx>=0){e.preventDefault();show(idx,true);}
+        });
+      });
+      window.addEventListener('hashchange',function(){
+        var id=location.hash.replace('#','')||'home';
+        var idx=pages.findIndex(function(pg){return pg.id===id;});
+        if(idx>=0&&idx!==cur)show(idx,false);
+      });
+      document.addEventListener('keydown',function(e){
+        if(e.key==='ArrowRight')show(cur+1,true);
+        if(e.key==='ArrowLeft')show(cur-1,true);
+      });
+      var start=pages.findIndex(function(pg){return pg.id===(location.hash.replace('#','')||'home');});
+      show(start>=0?start:0,false);
     })();
   </script>
 </body>
