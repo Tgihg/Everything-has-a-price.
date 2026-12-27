@@ -77,14 +77,14 @@ func TestBlockAndVoteHybridRequired(t *testing.T) {
 
 	noML := *b
 	noML.ProposerMLDSASig = ""
-	if err := ValidateBlockStructure(set, &noML); err == nil {
+	if err := ValidateBlockStructure(types.ChainID, set, &noML); err == nil {
 		t.Fatal("block without proposer mldsa sig accepted")
 	}
 	tampered := *b
 	sig, _ := hex.DecodeString(tampered.ProposerMLDSASig)
 	sig[10] ^= 0xff
 	tampered.ProposerMLDSASig = hex.EncodeToString(sig)
-	if err := ValidateBlockStructure(set, &tampered); err == nil {
+	if err := ValidateBlockStructure(types.ChainID, set, &tampered); err == nil {
 		t.Fatal("block with tampered proposer mldsa sig accepted")
 	}
 

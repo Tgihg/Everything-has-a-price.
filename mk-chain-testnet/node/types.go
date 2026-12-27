@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	mapkcrypto "github.com/mapk/mapk-chain/crypto"
 	"github.com/mapk/mapk-chain/x/mk/keeper"
@@ -275,9 +276,31 @@ func (g *Genesis) ValSetDelay() int64 {
 	return DefaultValSetDelayBlocks
 }
 
+// validChainID 链ID格式：小写字母/数字/连字符，3..64 字符（签名域分隔用）
+func validChainID(id string) bool {
+	if len(id) < 3 || len(id) > 64 {
+		return false
+	}
+	for i, c := range id {
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (c == '-' && i > 0) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// isPlaceholderAddr 主网创世模板占位符地址（REPLACE_... 等）不得直接启动
+func isPlaceholderAddr(addr string) bool {
+	return strings.Contains(addr, "REPLACE") || strings.Contains(addr, "PLACEHOLDER") || strings.Contains(addr, "TODO")
+}
+
 func (g *Genesis) Validate() error {
-	if g.ChainID != types.ChainID {
-		return fmt.Errorf("chain_id must be %s", types.ChainID)
+	if !validChainID(g.ChainID) {
+		return fmt.Errorf("bad chain_id %q (want e.g. %s or %s)", g.ChainID, types.ChainID, types.MainnetChainID)
+	}
+	if g.ChainName == "" {
+		return errors.New("chain_name required")
 	}
 	if g.UnbondingBlocks < 0 || g.ValSetDelayBlocks < 0 {
 		return errors.New("unbonding_blocks / valset_delay_blocks must be >= 0")
@@ -298,6 +321,9 @@ func (g *Genesis) Validate() error {
 	}
 	seen := map[string]bool{}
 	for _, v := range g.Validators {
+		if isPlaceholderAddr(v.Address) || isPlaceholderAddr(v.PubKeyHex) || isPlaceholderAddr(v.MLDSAPubHex) {
+			return fmt.Errorf("validator %s still has placeholder address/pubkey: replace with real hybrid wallet before launch", v.Name)
+		}
 		if v.StakeUMK < types.ValidatorMinStakeUMK {
 			return fmt.Errorf("validator %s stake below 12000 MK", v.Name)
 		}
@@ -319,6 +345,12 @@ func (g *Genesis) Validate() error {
 	}
 	var total int64
 	for addr, amt := range g.Allocations {
+		if isPlaceholderAddr(addr) {
+			return fmt.Errorf("premine allocation %s is a placeholder: replace with real hybrid wallet address before launch", addr)
+		}
+		if !strings.HasPrefix(addr, "mapk1") || len(addr) != 45 {
+			return fmt.Errorf("bad allocation address %s (want mapk1 + 40 hex)", addr)
+		}
 		if amt < 0 {
 			return fmt.Errorf("negative allocation for %s", addr)
 		}
@@ -403,7 +435,8 @@ const (
 // 混合双签（投票或提议均算，round 不同也算——签名消息只含高度+哈希）。
 // 两份签名都有效、哈希不同即构成不可抵赖的作恶证明。
 type DoubleSignEvidence struct {
-	Kind           string `json:"kind"` // "vote" 投票双签 / "proposal" 提议双签
+	ChainID        string `json:"chain_id,omitempty"` // 空 = 测试网（兼容旧数据）
+	Kind           string `json:"kind"`               // "vote" 投票双签 / "proposal" 提议双签
 	Validator      string `json:"validator"`
 	Height         int64  `json:"height"`
 	HashA          string `json:"hash_a"`
@@ -421,11 +454,19 @@ func (e *DoubleSignEvidence) ID() string {
 	return fmt.Sprintf("%s|%d", e.Validator, e.Height)
 }
 
+// EffectiveChainID 空链ID按测试网处理（兼容旧链数据）；新交易/区块/投票必须显式带链ID
+func EffectiveChainID(id string) string {
+	if id == "" {
+		return types.ChainID
+	}
+	return id
+}
+
 func (e *DoubleSignEvidence) signBytes(hash string) []byte {
 	if e.Kind == "proposal" {
-		return []byte(fmt.Sprintf("%s|v2|block|%d|%s", types.ChainID, e.Height, hash))
+		return []byte(fmt.Sprintf("%s|v2|block|%d|%s", EffectiveChainID(e.ChainID), e.Height, hash))
 	}
-	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", types.ChainID, e.Height, hash))
+	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", EffectiveChainID(e.ChainID), e.Height, hash))
 }
 
 // Verify 校验双签证据本身：同验证者、同高度、哈希不同、两份混合签名都有效。
@@ -471,6 +512,7 @@ func (e *DoubleSignEvidence) Verify() error {
 }
 
 type Tx struct {
+	ChainID        string              `json:"chain_id,omitempty"` // 空 = 测试网（兼容旧数据）；节点按创世链ID校验，防跨链重放
 	Type           string              `json:"type,omitempty"`
 	Name           string              `json:"name,omitempty"` // stake 时的验证者名字（可选）
 	From           string              `json:"from"`
@@ -497,25 +539,25 @@ func (tx *Tx) SignBytes() []byte {
 	switch tx.Kind() {
 	case TxStake:
 		return []byte(fmt.Sprintf("%s|v2|stake|%s|%d|%d|%d|%s",
-			types.ChainID, tx.From, tx.AmountUMK, tx.FeeUMK, tx.Nonce, tx.Name))
+			EffectiveChainID(tx.ChainID), tx.From, tx.AmountUMK, tx.FeeUMK, tx.Nonce, tx.Name))
 	case TxUnstake:
 		return []byte(fmt.Sprintf("%s|v2|unstake|%s|%d|%d",
-			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.FeeUMK, tx.Nonce))
 	case TxUnjail:
 		return []byte(fmt.Sprintf("%s|v2|unjail|%s|%d|%d",
-			types.ChainID, tx.From, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.FeeUMK, tx.Nonce))
 	case TxDelegate:
 		return []byte(fmt.Sprintf("%s|v2|delegate|%s|%s|%d|%d|%d",
-			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
 	case TxUndelegate:
 		return []byte(fmt.Sprintf("%s|v2|undelegate|%s|%s|%d|%d|%d",
-			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
 	case TxClaim:
 		return []byte(fmt.Sprintf("%s|v2|claim|%s|%s|%d|%d",
-			types.ChainID, tx.From, tx.To, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.FeeUMK, tx.Nonce))
 	case TxSetCommission:
 		return []byte(fmt.Sprintf("%s|v2|set_commission|%s|%d|%d|%d",
-			types.ChainID, tx.From, tx.CommissionBps, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.CommissionBps, tx.FeeUMK, tx.Nonce))
 	case TxEvidence:
 		evHash := ""
 		if tx.Evidence != nil {
@@ -524,10 +566,10 @@ func (tx *Tx) SignBytes() []byte {
 			evHash = hex.EncodeToString(h[:])
 		}
 		return []byte(fmt.Sprintf("%s|v2|evidence|%s|%s|%d|%d",
-			types.ChainID, tx.From, evHash, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, evHash, tx.FeeUMK, tx.Nonce))
 	default: // transfer，v2 混合签名版（域分隔含版本号，旧单签交易不兼容）
 		return []byte(fmt.Sprintf("%s|v2|tx|%s|%s|%d|%d|%d",
-			types.ChainID, tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
 	}
 }
 
@@ -551,9 +593,28 @@ func signTxWith(key *KeyFile, tx *Tx) (*Tx, error) {
 	return tx, nil
 }
 
-func SignTx(key *KeyFile, to string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
-	tx := &Tx{Type: TxTransfer, From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
+// SignTxOnChain 在指定链上签转账（签名域分隔含链ID）
+func SignTxOnChain(chainID string, key *KeyFile, to string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	tx := &Tx{ChainID: chainID, Type: TxTransfer, From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
 	return signTxWith(key, tx)
+}
+
+func SignTx(key *KeyFile, to string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	return SignTxOnChain(types.ChainID, key, to, amountUMK, feeUMK, nonce)
+}
+
+// SignTxForChain 给已构造的交易盖链ID并双签（CLI 从节点 /status 读链ID后用）
+func SignTxForChain(chainID string, key *KeyFile, tx *Tx) (*Tx, error) {
+	tx.ChainID = chainID
+	if tx.Evidence != nil && tx.Evidence.ChainID == "" {
+		tx.Evidence.ChainID = chainID
+	}
+	return signTxWith(key, tx)
+}
+
+// NewUnsignedTx 构造未签名交易（配合 SignTxForChain）
+func NewUnsignedTx(key *KeyFile, kind, to, name string, amountUMK, feeUMK, nonce, commissionBps int64, ev *DoubleSignEvidence) *Tx {
+	return &Tx{Type: kind, Name: name, From: key.Address, To: to, AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce, CommissionBps: commissionBps, Evidence: ev}
 }
 
 // SignStakeTx 构造质押交易：锁定 amountUMK 成为验证者候选（可追加质押）
@@ -700,6 +761,7 @@ func (tx *Tx) VerifyBasic() error {
 // ---------- 区块与投票 ----------
 
 type Block struct {
+	ChainID   string `json:"chain_id,omitempty"` // 空 = 测试网（兼容旧数据）
 	Height    int64  `json:"height"`
 	Round     int64  `json:"round"`
 	PrevHash  string `json:"prev_hash"`
@@ -725,25 +787,43 @@ func (b *Block) ComputeHash() string {
 	for i, tx := range b.Txs {
 		txIDs[i] = tx.ID()
 	}
-	payload, _ := json.Marshal(struct {
-		Height     int64
-		Round      int64
-		PrevHash   string
-		Timestamp  int64
-		Proposer   string
-		RewardUMK  int64
-		PrevVoters []string
-		TxIDs      []string
-	}{b.Height, b.Round, b.PrevHash, b.Timestamp, b.Proposer, b.RewardUMK, prevVoters, txIDs})
+	// 旧测试网区块无 chain_id 字段，哈希保持旧算法可重放；
+	// 带 chain_id 的区块（主网）把链ID纳入哈希，防跨链搬运。
+	var payload []byte
+	if b.ChainID == "" {
+		payload, _ = json.Marshal(struct {
+			Height     int64
+			Round      int64
+			PrevHash   string
+			Timestamp  int64
+			Proposer   string
+			RewardUMK  int64
+			PrevVoters []string
+			TxIDs      []string
+		}{b.Height, b.Round, b.PrevHash, b.Timestamp, b.Proposer, b.RewardUMK, prevVoters, txIDs})
+	} else {
+		payload, _ = json.Marshal(struct {
+			ChainID    string
+			Height     int64
+			Round      int64
+			PrevHash   string
+			Timestamp  int64
+			Proposer   string
+			RewardUMK  int64
+			PrevVoters []string
+			TxIDs      []string
+		}{b.ChainID, b.Height, b.Round, b.PrevHash, b.Timestamp, b.Proposer, b.RewardUMK, prevVoters, txIDs})
+	}
 	h := sha256.Sum256(payload)
 	return hex.EncodeToString(h[:])
 }
 
 func (b *Block) SignBytes() []byte {
-	return []byte(fmt.Sprintf("%s|v2|block|%d|%s", types.ChainID, b.Height, b.Hash))
+	return []byte(fmt.Sprintf("%s|v2|block|%d|%s", EffectiveChainID(b.ChainID), b.Height, b.Hash))
 }
 
 type Vote struct {
+	ChainID        string `json:"chain_id,omitempty"` // 空 = 测试网（兼容旧数据）
 	Height         int64  `json:"height"`
 	BlockHash      string `json:"block_hash"`
 	Voter          string `json:"voter"`
@@ -754,7 +834,7 @@ type Vote struct {
 }
 
 func (v *Vote) SignBytes() []byte {
-	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", types.ChainID, v.Height, v.BlockHash))
+	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", EffectiveChainID(v.ChainID), v.Height, v.BlockHash))
 }
 
 // ProposerForSet 在给定验证者集（按地址排序）中轮转选提议者
@@ -820,8 +900,11 @@ type CommittedBlock struct {
 }
 
 // ValidateBlockStructure 校验提议者、奖励、哈希与提议者签名（不查状态）
-// set 为该高度生效的验证者集
-func ValidateBlockStructure(set []GenesisValidator, b *Block) error {
+// set 为该高度生效的验证者集；chainID 为本链创世链ID，区块/交易链ID不符即拒绝（防跨链重放）
+func ValidateBlockStructure(chainID string, set []GenesisValidator, b *Block) error {
+	if EffectiveChainID(b.ChainID) != EffectiveChainID(chainID) {
+		return fmt.Errorf("block chain_id %q does not match this chain %q", EffectiveChainID(b.ChainID), EffectiveChainID(chainID))
+	}
 	if b.Height <= 0 {
 		return errors.New("bad height")
 	}
@@ -863,6 +946,12 @@ func ValidateBlockStructure(set []GenesisValidator, b *Block) error {
 		return errors.New("proposer hybrid signature verification failed")
 	}
 	for _, tx := range b.Txs {
+		if EffectiveChainID(tx.ChainID) != EffectiveChainID(chainID) {
+			return fmt.Errorf("tx %s chain_id %q does not match this chain %q (cross-chain replay rejected)", tx.ID()[:8], EffectiveChainID(tx.ChainID), EffectiveChainID(chainID))
+		}
+		if tx.Evidence != nil && EffectiveChainID(tx.Evidence.ChainID) != EffectiveChainID(chainID) {
+			return fmt.Errorf("tx %s evidence chain_id mismatch", tx.ID()[:8])
+		}
 		if err := tx.VerifyBasic(); err != nil {
 			return fmt.Errorf("tx %s: %w", tx.ID()[:8], err)
 		}
@@ -871,9 +960,12 @@ func ValidateBlockStructure(set []GenesisValidator, b *Block) error {
 }
 
 // ValidateVotes 校验投票集合达到 2/3 以上且无重复投票者（set 为该高度生效集）
-func ValidateVotes(set []GenesisValidator, b *Block, votes []*Vote) error {
+func ValidateVotes(chainID string, set []GenesisValidator, b *Block, votes []*Vote) error {
 	seen := map[string]bool{}
 	for _, v := range votes {
+		if EffectiveChainID(v.ChainID) != EffectiveChainID(chainID) {
+			return fmt.Errorf("vote chain_id %q does not match this chain %q", EffectiveChainID(v.ChainID), EffectiveChainID(chainID))
+		}
 		if v.Height != b.Height || v.BlockHash != b.Hash {
 			return errors.New("vote does not match block")
 		}

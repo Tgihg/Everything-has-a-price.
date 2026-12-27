@@ -61,6 +61,15 @@ Cosmos SDK + CometBFT 时可搬入；但共识/P2P 层届时会被 CometBFT 替�
 （已 gitignore）。再次运行复用已有创世与数据，高度不回退；想重开一条新链
 删掉 `testnet-data/` 即可。
 
+## 主网创世参数（定版 2026-12-27）
+主网链ID `mapk-mainnet-1`（测试网 `mapk-testnet-1`），签名域分隔含链ID，
+测试网签名不能在主网重放。参数全表、预挖地址生成方法、首批验证者要求与
+启动清单见 [docs/主网创世参数.md](docs/主网创世参数.md)；创世模板
+`config/genesis-mainnet.example.json`（占位符未替换时节点拒绝启动）。
+演练生成主网链ID创世：`./bin/mapkd init-testnet --chain-id mapk-mainnet-1 --validators 4 --out mainnet-rehearsal`
+（本机生成的密钥仅供演练，正式主网各方各自生成密钥、只汇总地址公钥）。
+CLI 与钱包页会自动从节点 `/status` 读取链ID签名。
+
 单节点手动启动：
 ```bash
 ./bin/mapkd init-testnet --out testnet-data --validators 4

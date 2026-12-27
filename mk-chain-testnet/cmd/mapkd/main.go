@@ -2,7 +2,7 @@
 //
 // 用法:
 //
-//	mapkd init-testnet --out testnet-data --validators 4   生成创世+验证者/预挖密钥
+//	mapkd init-testnet --out testnet-data --validators 4 [--chain-id mapk-mainnet-1] 生成创世+验证者/预挖密钥
 //	mapkd keygen --name alice --out alice.json              生成账户密钥
 //	mapkd node --genesis genesis.json --key val1.json --listen 0.0.0.0:26656 \
 //	           --peers 127.0.0.1:26657,127.0.0.1:26658 --data data/val1 --api 127.0.0.1:27656
@@ -102,6 +102,7 @@ func usage() {
 func cmdInitTestnet(args []string) error {
 	fs := flag.NewFlagSet("init-testnet", flag.ExitOnError)
 	out := fs.String("out", "testnet-data", "输出目录")
+	chainID := fs.String("chain-id", types.ChainID, "链ID（测试网 mapk-testnet-1 / 主网 mapk-mainnet-1）")
 	nVal := fs.Int("validators", 4, "验证者数量（1..105）")
 	unbonding := fs.Int64("unbonding-blocks", 0, "退出解绑期块数（0=默认7天=302400块；测试可用小值）")
 	valsetDelay := fs.Int64("valset-delay-blocks", 0, "验证者集变更延迟生效块数（0=默认10块）")
@@ -131,7 +132,7 @@ func cmdInitTestnet(args []string) error {
 		return err
 	}
 	genesis := &node.Genesis{
-		ChainID: types.ChainID, ChainName: types.ChainName,
+		ChainID: *chainID, ChainName: types.ChainName,
 		Allocations:              map[string]int64{},
 		UnbondingBlocks:          *unbonding,
 		ValSetDelayBlocks:        *valsetDelay,
@@ -187,7 +188,11 @@ func cmdInitTestnet(args []string) error {
 		return err
 	}
 	fmt.Println("创世文件:", genesisPath)
-	fmt.Println("密钥目录:", keysDir, "（测试网密钥，勿用于主网资产）")
+	if *chainID == types.MainnetChainID {
+		fmt.Println("⚠️ 主网创世：全部密钥刚在本机生成，正式启动前应由各验证者/预挖持有方各自生成密钥、只汇总公钥地址重做创世；切勿把本目录密钥当正式主网密钥分发")
+	} else {
+		fmt.Println("密钥目录:", keysDir, "（测试网密钥，勿用于主网资产）")
+	}
 	return nil
 }
 
@@ -322,7 +327,7 @@ func cmdSend(args []string) error {
 	if err := getJSON(*nodeURL+"/account?address="+key.Address, &acct); err != nil {
 		return err
 	}
-	tx, err := node.SignTx(key, *to, amount, fee, acct.Nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxTransfer, *to, "", amount, fee, acct.Nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -367,6 +372,28 @@ func fetchNonce(nodeURL, address string) (int64, error) {
 	return acct.Nonce, nil
 }
 
+// fetchChainID 从节点 /status 读链ID，签名域分隔用（防测试网/主网重放）
+func fetchChainID(nodeURL string) (string, error) {
+	var st struct {
+		ChainID string `json:"chain_id"`
+	}
+	if err := getJSON(nodeURL+"/status", &st); err != nil {
+		return "", err
+	}
+	if st.ChainID == "" {
+		return types.ChainID, nil
+	}
+	return st.ChainID, nil
+}
+
+func signForNode(nodeURL string, key *node.KeyFile, tx *node.Tx) (*node.Tx, error) {
+	chainID, err := fetchChainID(nodeURL)
+	if err != nil {
+		return nil, err
+	}
+	return node.SignTxForChain(chainID, key, tx)
+}
+
 func cmdStake(args []string) error {
 	fs := flag.NewFlagSet("stake", flag.ExitOnError)
 	keyPath := fs.String("key", "", "质押账户密钥文件")
@@ -398,7 +425,7 @@ func cmdStake(args []string) error {
 	if valName == "" {
 		valName = key.Name
 	}
-	tx, err := node.SignStakeTx(key, valName, amount, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxStake, "", valName, amount, fee, nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -429,7 +456,7 @@ func cmdUnstake(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignUnstakeTx(key, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxUnstake, "", "", 0, fee, nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -466,7 +493,7 @@ func cmdDelegate(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignDelegateTx(key, *validator, amount, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxDelegate, *validator, "", amount, fee, nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -503,7 +530,7 @@ func cmdUndelegate(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignUndelegateTx(key, *validator, amount, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxUndelegate, *validator, "", amount, fee, nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -535,7 +562,7 @@ func cmdClaim(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignClaimTx(key, *validator, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxClaim, *validator, "", 0, fee, nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -575,7 +602,7 @@ func cmdSetCommission(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignSetCommissionTx(key, commissionBps, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxSetCommission, "", "", 0, fee, nonce, commissionBps, nil))
 	if err != nil {
 		return err
 	}
@@ -606,7 +633,7 @@ func cmdUnjail(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignUnjailTx(key, fee, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxUnjail, "", "", 0, fee, nonce, 0, nil))
 	if err != nil {
 		return err
 	}
@@ -639,6 +666,13 @@ func cmdEvidence(args []string) error {
 	if err := json.Unmarshal(raw, &ev); err != nil {
 		return err
 	}
+	if ev.ChainID == "" {
+		cid, err := fetchChainID(*nodeURL)
+		if err != nil {
+			return err
+		}
+		ev.ChainID = cid
+	}
 	if err := ev.Verify(); err != nil {
 		return fmt.Errorf("证据验签失败: %w", err)
 	}
@@ -646,7 +680,7 @@ func cmdEvidence(args []string) error {
 	if err != nil {
 		return err
 	}
-	tx, err := node.SignEvidenceTx(key, &ev, 0, nonce)
+	tx, err := signForNode(*nodeURL, key, node.NewUnsignedTx(key, node.TxEvidence, "", "", 0, 0, nonce, 0, &ev))
 	if err != nil {
 		return err
 	}
@@ -664,6 +698,7 @@ func cmdSendVote(args []string) error {
 	peer := fs.String("peer", "", "目标节点 P2P 地址，如 127.0.0.1:26656")
 	height := fs.Int64("height", 0, "投票高度")
 	hash := fs.String("hash", "", "投票的区块哈希（hex）")
+	chainID := fs.String("chain-id", types.ChainID, "链ID（测试网 mapk-testnet-1 / 主网 mapk-mainnet-1）")
 	fs.Parse(args)
 	if *keyPath == "" || *peer == "" || *height <= 0 || *hash == "" {
 		return fmt.Errorf("--key, --peer, --height, --hash required")
@@ -672,7 +707,7 @@ func cmdSendVote(args []string) error {
 	if err != nil {
 		return err
 	}
-	v := &node.Vote{Height: *height, BlockHash: *hash, Voter: key.Address,
+	v := &node.Vote{ChainID: *chainID, Height: *height, BlockHash: *hash, Voter: key.Address,
 		PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex}
 	edSig, mlSig, err := key.SignHybrid(v.SignBytes())
 	if err != nil {

@@ -521,7 +521,8 @@ func (n *Node) propose(height, round int64) {
 		}
 	}
 	b := &Block{
-		Height: height, Round: round, PrevHash: n.state.LastHash,
+		ChainID: n.cfg.Genesis.ChainID,
+		Height:  height, Round: round, PrevHash: n.state.LastHash,
 		Timestamp: time.Now().Unix(), Proposer: n.ID(),
 		RewardUMK: keeper.BlockReward(height), PrevVoters: prevVoters, Txs: txs,
 	}
@@ -575,7 +576,7 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 		return
 	}
 	// 投票并广播
-	v := &Vote{Height: b.Height, BlockHash: b.Hash, Voter: n.ID(), PubKeyHex: n.cfg.Key.PubKeyHex, MLDSAPubKeyHex: n.cfg.Key.MLDSAPubHex}
+	v := &Vote{ChainID: n.cfg.Genesis.ChainID, Height: b.Height, BlockHash: b.Hash, Voter: n.ID(), PubKeyHex: n.cfg.Key.PubKeyHex, MLDSAPubKeyHex: n.cfg.Key.MLDSAPubHex}
 	edSig, mlSig, err := n.cfg.Key.SignHybrid(v.SignBytes())
 	if err != nil {
 		n.logger.Printf("投票双签失败 height=%d: %v", b.Height, err)
@@ -607,6 +608,9 @@ func (n *Node) nextNonceLocked() int64 {
 
 // submitEvidenceLocked 构造免手续费证据交易并广播（调用方持锁时先收集，锁外提交）
 func (n *Node) submitEvidence(ev *DoubleSignEvidence) {
+	if ev.ChainID == "" {
+		ev.ChainID = n.cfg.Genesis.ChainID
+	}
 	if err := ev.Verify(); err != nil {
 		return
 	}
@@ -623,7 +627,7 @@ func (n *Node) submitEvidence(ev *DoubleSignEvidence) {
 	}
 	nonce := n.nextNonceLocked()
 	n.mu.Unlock()
-	tx, err := SignEvidenceTx(n.cfg.Key, ev, 0, nonce)
+	tx, err := SignTxForChain(n.cfg.Genesis.ChainID, n.cfg.Key, NewUnsignedTx(n.cfg.Key, TxEvidence, "", "", 0, 0, nonce, 0, ev))
 	if err != nil {
 		n.logger.Printf("构造证据交易失败: %v", err)
 		return
@@ -745,7 +749,7 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 		return false
 	}
 	set := n.state.ValidatorSetFor(cb.Block.Height)
-	if err := ValidateVotes(set, cb.Block, cb.Votes); err != nil {
+	if err := ValidateVotes(n.cfg.Genesis.ChainID, set, cb.Block, cb.Votes); err != nil {
 		n.logger.Printf("拒绝确认 height=%d: %v", cb.Block.Height, err)
 		return false
 	}
@@ -856,6 +860,9 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 // ---------- mempool 与交易提交 ----------
 
 func (n *Node) addToMempool(tx *Tx) error {
+	if EffectiveChainID(tx.ChainID) != EffectiveChainID(n.cfg.Genesis.ChainID) {
+		return fmt.Errorf("tx chain_id %q does not match this chain %q (cross-chain replay rejected)", EffectiveChainID(tx.ChainID), EffectiveChainID(n.cfg.Genesis.ChainID))
+	}
 	if err := tx.VerifyBasic(); err != nil {
 		return err
 	}

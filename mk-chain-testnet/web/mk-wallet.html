@@ -191,7 +191,8 @@
 // 私钥只在本机浏览器内使用，绝不上传。
 // 混合私钥格式：64 字节 = Ed25519 种子(32B) + ML-DSA 种子(32B)，hex 共 128 位。
 // 地址与 Go 节点一致：mapk1 + hex(sha256(edPub||mlPub)[:20])
-// 签名消息 v2：mapk-testnet-1|v2|tx|from|to|amount_umk|fee_umk|nonce（stake/unstake 同理）
+// 签名消息 v2：<chain_id>|v2|tx|from|to|amount_umk|fee_umk|nonce（stake/unstake 同理）
+// chain_id 从节点 /status 读取（测试网 mapk-testnet-1 / 主网 mapk-mainnet-1），防跨链重放
 'use strict';
 const MKCrypto = (() => {
   const P = (1n << 255n) - 19n;
@@ -337,54 +338,61 @@ const MKCrypto = (() => {
     return concat(rEnc, bigintToLE(s, 32));
   }
   // 构造并签名转账交易，字段与节点 POST /tx 一致
-  async function signTx(kp, to, amountUMK, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|tx|${kp.address}|${to}|${amountUMK}|${feeUMK}|${nonce}`;
+  async function signTx(kp, to, amountUMK, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|tx|${kp.address}|${to}|${amountUMK}|${feeUMK}|${nonce}`;
     const sigs = await signHybrid(kp, msg);
     return {
-      from: kp.address, to, amount_umk: amountUMK, fee_umk: feeUMK,
+      chain_id: chainId, from: kp.address, to, amount_umk: amountUMK, fee_umk: feeUMK,
       nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs,
     };
   }
   // 质押/退出交易签名，消息格式与 Go 节点一致
-  async function signStakeTx(kp, name, amountUMK, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|stake|${kp.address}|${amountUMK}|${feeUMK}|${nonce}|${name || ''}`;
+  async function signStakeTx(kp, name, amountUMK, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|stake|${kp.address}|${amountUMK}|${feeUMK}|${nonce}|${name || ''}`;
     const sigs = await signHybrid(kp, msg);
     return {
-      type: 'stake', name: name || '', from: kp.address, amount_umk: amountUMK,
+      chain_id: chainId, type: 'stake', name: name || '', from: kp.address, amount_umk: amountUMK,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs,
     };
   }
-  async function signUnstakeTx(kp, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|unstake|${kp.address}|${feeUMK}|${nonce}`;
+  async function signUnstakeTx(kp, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|unstake|${kp.address}|${feeUMK}|${nonce}`;
     const sigs = await signHybrid(kp, msg);
     return {
-      type: 'unstake', from: kp.address, amount_umk: 0,
+      chain_id: chainId, type: 'unstake', from: kp.address, amount_umk: 0,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs,
     };
   }
   // 委托/取消委托/领取/佣金交易签名，消息格式与 Go 节点一致
-  async function signDelegateTx(kp, validator, amountUMK, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|delegate|${kp.address}|${validator}|${amountUMK}|${feeUMK}|${nonce}`;
+  async function signDelegateTx(kp, validator, amountUMK, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|delegate|${kp.address}|${validator}|${amountUMK}|${feeUMK}|${nonce}`;
     const sigs = await signHybrid(kp, msg);
-    return { type: 'delegate', from: kp.address, to: validator, amount_umk: amountUMK,
+    return { chain_id: chainId, type: 'delegate', from: kp.address, to: validator, amount_umk: amountUMK,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
-  async function signUndelegateTx(kp, validator, amountUMK, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|undelegate|${kp.address}|${validator}|${amountUMK}|${feeUMK}|${nonce}`;
+  async function signUndelegateTx(kp, validator, amountUMK, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|undelegate|${kp.address}|${validator}|${amountUMK}|${feeUMK}|${nonce}`;
     const sigs = await signHybrid(kp, msg);
-    return { type: 'undelegate', from: kp.address, to: validator, amount_umk: amountUMK,
+    return { chain_id: chainId, type: 'undelegate', from: kp.address, to: validator, amount_umk: amountUMK,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
-  async function signClaimTx(kp, validator, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|claim|${kp.address}|${validator || ''}|${feeUMK}|${nonce}`;
+  async function signClaimTx(kp, validator, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|claim|${kp.address}|${validator || ''}|${feeUMK}|${nonce}`;
     const sigs = await signHybrid(kp, msg);
-    return { type: 'claim', from: kp.address, to: validator || '', amount_umk: 0,
+    return { chain_id: chainId, type: 'claim', from: kp.address, to: validator || '', amount_umk: 0,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
-  async function signSetCommissionTx(kp, commissionBps, feeUMK, nonce) {
-    const msg = `mapk-testnet-1|v2|set_commission|${kp.address}|${commissionBps}|${feeUMK}|${nonce}`;
+  async function signSetCommissionTx(kp, commissionBps, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|set_commission|${kp.address}|${commissionBps}|${feeUMK}|${nonce}`;
     const sigs = await signHybrid(kp, msg);
-    return { type: 'set_commission', from: kp.address, amount_umk: 0, commission_bps: commissionBps,
+    return { chain_id: chainId, type: 'set_commission', from: kp.address, amount_umk: 0, commission_bps: commissionBps,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
   return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx,
@@ -414,6 +422,12 @@ async function api(path, opts) {
   const text = await resp.text();
   if (!resp.ok) throw new Error('节点返回 ' + resp.status + '：' + text.trim());
   return JSON.parse(text);
+}
+let cachedChainId = null;
+async function fetchChainId() {
+  const st = await api('/status');
+  cachedChainId = st.chain_id || 'mapk-testnet-1';
+  return cachedChainId;
 }
 // MK 字符串 -> umk 整数（精确解析，最多 6 位小数）
 function parseMK(s) {
@@ -535,7 +549,7 @@ $('sendBtn').addEventListener('click', async () => {
       throw new Error('余额不足：余额 ' + acct.balance_mk + ' MK，需要 ' +
         ((amountUMK + feeUMK) / 1e6) + ' MK（含手续费）');
     }
-    const tx = await MKCrypto.signTx(kp, to, amountUMK, feeUMK, acct.nonce);
+    const tx = await MKCrypto.signTx(kp, to, amountUMK, feeUMK, acct.nonce, await fetchChainId());
     const resp = await api('/tx', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -602,7 +616,7 @@ $('stakeBtn').addEventListener('click', async () => {
   try {
     const acct = await api('/account?address=' + encodeURIComponent(kp.address));
     if (acct.balance_umk < amountUMK + feeUMK) throw new Error('余额不足（含手续费）');
-    const tx = await MKCrypto.signStakeTx(kp, $('stakeName').value.trim(), amountUMK, feeUMK, acct.nonce);
+    const tx = await MKCrypto.signStakeTx(kp, $('stakeName').value.trim(), amountUMK, feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, $('stakeResult'));
   } catch (e) { showErr('质押失败：' + e.message); }
   finally { btn.disabled = false; }
@@ -618,7 +632,7 @@ $('unstakeBtn').addEventListener('click', async () => {
   const btn = $('unstakeBtn'); btn.disabled = true;
   try {
     const acct = await api('/account?address=' + encodeURIComponent(kp.address));
-    const tx = await MKCrypto.signUnstakeTx(kp, feeUMK, acct.nonce);
+    const tx = await MKCrypto.signUnstakeTx(kp, feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, $('stakeResult'));
   } catch (e) { showErr('退出失败：' + e.message); }
   finally { btn.disabled = false; }
@@ -686,9 +700,9 @@ async function delAction(kind) {
   try {
     const acct = await api('/account?address=' + encodeURIComponent(kp.address));
     let tx;
-    if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce);
-    else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce);
-    else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce);
+    if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, document.getElementById('delResult'));
     refreshValidators();
   } catch (e) { showErr('操作失败：' + e.message); }
@@ -703,7 +717,7 @@ document.getElementById('commissionBtn').addEventListener('click', async () => {
   try {
     const feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
     const acct = await api('/account?address=' + encodeURIComponent(kp.address));
-    const tx = await MKCrypto.signSetCommissionTx(kp, Math.round(pct * 100), feeUMK, acct.nonce);
+    const tx = await MKCrypto.signSetCommissionTx(kp, Math.round(pct * 100), feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, document.getElementById('delResult'));
     refreshValidators();
   } catch (e) { showErr('调整佣金失败：' + e.message); }

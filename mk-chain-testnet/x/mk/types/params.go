@@ -4,9 +4,12 @@ package types
 
 const (
 	ChainName = "MAPK Mainnet Public Chain"
-	ChainID   = "mapk-testnet-1"
-	Denom     = "umk" // 1 MK = 1,000,000 umk
-	Decimals  = 6
+	// ChainID 测试网链ID（默认）。主网创世用 MainnetChainID；
+	// 签名域分隔包含链ID，测试网签名不能在主网重放，反之亦然。
+	ChainID        = "mapk-testnet-1"
+	MainnetChainID = "mapk-mainnet-1"
+	Denom          = "umk" // 1 MK = 1,000,000 umk
+	Decimals       = 6
 
 	BlockTimeSeconds  = 2
 	InitialRewardUMK  = 5_000_000  // 每块 5 MK

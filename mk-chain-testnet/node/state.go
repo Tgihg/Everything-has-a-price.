@@ -59,6 +59,7 @@ type PendingValSet struct {
 // State 链状态：余额、nonce、质押、验证者集排期、累计发行/销毁。
 // 由创世 + 已确认区块重放得出，各节点确定性一致。
 type State struct {
+	ChainID           string                `json:"chain_id,omitempty"`
 	Height            int64                 `json:"height"`
 	LastHash          string                `json:"last_hash"`
 	Balances          map[string]int64      `json:"balances_umk"`
@@ -95,7 +96,8 @@ type State struct {
 
 func GenesisState(g *Genesis) *State {
 	s := &State{
-		Height: 0, LastHash: "genesis",
+		ChainID: g.ChainID,
+		Height:  0, LastHash: "genesis",
 		Balances: map[string]int64{}, Nonces: map[string]int64{},
 		Stakes:                   map[string]*StakeInfo{},
 		GenesisSet:               genesisSetWithWeight(g),
@@ -316,6 +318,9 @@ func (s *State) scheduleValSet(blockHeight int64) {
 
 // CheckTxAgainst 检查一笔交易对当前状态是否可执行（余额/nonce/质押状态）
 func (s *State) CheckTxAgainst(tx *Tx) error {
+	if EffectiveChainID(tx.ChainID) != EffectiveChainID(s.ChainID) {
+		return fmt.Errorf("tx chain_id %q does not match this chain %q (cross-chain replay rejected)", EffectiveChainID(tx.ChainID), EffectiveChainID(s.ChainID))
+	}
 	if err := tx.VerifyBasic(); err != nil {
 		return err
 	}
@@ -667,7 +672,7 @@ func (s *State) ValidateAndApplyBlock(b *Block) error {
 		return errors.New("prev hash mismatch")
 	}
 	set := s.ValidatorSetFor(b.Height)
-	if err := ValidateBlockStructure(set, b); err != nil {
+	if err := ValidateBlockStructure(s.ChainID, set, b); err != nil {
 		return err
 	}
 	// 先在副本上试算全部交易，全部成功才落到真状态
@@ -872,7 +877,7 @@ func LoadChain(g *Genesis, dataDir string) (*State, []*CommittedBlock, error) {
 		if err := json.Unmarshal(line, &cb); err != nil {
 			return nil, nil, fmt.Errorf("corrupt blocks.jsonl: %w", err)
 		}
-		if err := ValidateVotes(state.ValidatorSetFor(cb.Block.Height), cb.Block, cb.Votes); err != nil {
+		if err := ValidateVotes(state.ChainID, state.ValidatorSetFor(cb.Block.Height), cb.Block, cb.Votes); err != nil {
 			return nil, nil, fmt.Errorf("stored block %d votes invalid: %w", cb.Block.Height, err)
 		}
 		if err := state.ValidateAndApplyBlock(cb.Block); err != nil {

@@ -1,0 +1,30 @@
+MK 主网创世参数定版验证（2026-12-27，Liu 确认定版后）
+
+1) 占位符模板拒绝启动：
+   ./bin/mapkd node --genesis config/genesis-mainnet.example.json ...
+   -> 错误: validator val1 still has placeholder address/pubkey: replace with real hybrid wallet before launch
+
+2) 主网链ID演练创世：
+   ./bin/mapkd init-testnet --chain-id mapk-mainnet-1 --validators 4 --out /tmp/mk-mainnet-rehearsal
+   -> 4 验证者各质押 12000 MK；预挖 team 5000000 / airdrop 2500000 / liquidity 2500000 MK
+   -> 打印主网密钥警告（本机生成密钥仅演练，正式启动各方各自生成）
+
+3) 4 节点运行（2秒/块）：
+   val1 /status: chain_id=mapk-mainnet-1, height=4, validators=4, peers=6,
+   unbonding_blocks=302400, valset_delay_blocks=10,
+   slashing double_sign_bps=500 reporter_reward_bps=1000 downtime_window=1000
+   miss_threshold_bps=5000 jail_blocks=43200,
+   delegation min=1000000umk default_commission_bps=1000 max=5000 delay=100,
+   total_issued_mk=10048020（预挖1000万 + 创世质押48000 + 出块奖励20）
+
+4) CLI 转账（自动从 /status 读链ID签名）：
+   team -> airdrop 1.5 MK, fee 0.01, tx_id=824af946a2aa1207134e7b567a243d7a1163523c1a376734f416fff89e075952
+   val4 查询 airdrop 余额 2500001.5 MK；val4 height=6, chain_id=mapk-mainnet-1,
+   total_burned_mk=0.001（手续费10%销毁）
+
+5) 跨链重放测试（node/mainnet_genesis_test.go）：
+   测试网签名交易在主网状态被拒；无链ID旧格式被拒；主网签名通过；
+   篡改 chain_id 被拒；占位符预挖/验证者被拒；坏链ID被拒。
+
+6) go build / go vet / go test ./... 全部通过（node 包 15.1s）。
+演练节点已停止，演练密钥在 /tmp，未入仓库。
