@@ -478,6 +478,18 @@
     .anime-card .en{font-family:var(--font-mono);font-size:.72rem;letter-spacing:.18em;color:#8a6d1f}
     .anime-card p{margin:10px 0 0;color:#3a5a7c;font-size:.92rem}
     .anime-elaina{border-top:4px solid #9aa7c7}.anime-frieren{border-top:4px solid #7fb069}.anime-kurumi{border-top:4px solid #e4572e}
+
+    /* 角色装饰墙 */
+    .char-wall{margin-top:26px;padding:20px 22px}
+    .char-wall h3{margin:0 0 4px}
+    .char-row{display:flex;gap:16px;overflow-x:auto;padding:14px 2px 6px;scrollbar-width:none}
+    .char-row::-webkit-scrollbar{display:none}
+    .char{flex:0 0 auto;width:88px;text-align:center}
+    .char .ava{width:64px;height:64px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:1.55rem;color:#fff;
+      border:3px solid #fff;box-shadow:0 8px 20px rgba(18,80,140,.22),0 0 0 2px rgba(184,134,11,.35);transition:.25s}
+    .char:hover .ava{transform:translateY(-4px) scale(1.06)}
+    .char b{display:block;margin-top:8px;font-size:.86rem;color:var(--ink-blue)}
+    .char small{display:block;font-size:.7rem;color:#8a6d1f;letter-spacing:.06em}
   </style>
 </head>
 
@@ -555,6 +567,11 @@
               <div class="push-pins"><span class="push-pin">ARIS</span><span class="push-pin">KEI</span><span class="push-pin">HINA</span></div>
             </aside>
           </div>
+        <div class="hud-panel char-wall reveal">
+          <h3 class="panel-title">陪跑角色 / COMPANIONS</h3>
+          <p class="section-desc" style="margin:0">魔女、精灵、交易员与基沃托斯的学生们——装饰本页，也陪我赶稿与看盘。</p>
+          <div class="char-row"><div class="char"><div class="ava" style="background:linear-gradient(135deg,#a8b2d1,#6b7bb3)">☾</div><b>伊蕾娜</b><small>魔女之旅</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#a7d7a0,#4e9464)">❀</div><b>芙莉莲</b><small>葬送的芙莉莲</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#ffb25e,#e4572e)">¥</div><b>久留美</b><small>FX战士久留美</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#7dd3fc,#1287d8)">✦</div><b>天童爱丽丝</b><small>蔚蓝档案</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#f0a6c8,#5b4a8a)">◆</div><b>天童凯伊</b><small>蔚蓝档案</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#c4b5fd,#6d5bd0)">♡</div><b>空崎日奈</b><small>蔚蓝档案</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#ffd166,#f08c2e)">⚡</div><b>琪亚娜</b><small>崩坏3</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#f9a8d4,#7dd3fc)">❄</div><b>三月七</b><small>崩坏：星穹铁道</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#fde68a,#d9a441)">★</div><b>派蒙</b><small>原神</small></div><div class="char"><div class="ava" style="background:linear-gradient(135deg,#5eead4,#0f766e)">☂</div><b>维尔汀</b><small>重返未来1999</small></div></div>
+        </div>
         </div>
       </div>
     </section>
