@@ -5,7 +5,7 @@ main{max-width:860px;margin:0 auto;padding:36px 20px 60px;background:rgba(255,25
 h1,h2{color:#16324f;font-family:"Songti SC","SimSun",serif}h1{font-size:1.8rem}h2{border-left:5px solid #c8402e;padding-left:12px;margin-top:2em}
 a{color:#0e6cb5}blockquote{border-left:4px solid #e8c476;background:#fffaf0;margin:1em 0;padding:10px 16px}
 .tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid rgba(18,135,216,.25);padding:8px 10px;text-align:left}th{background:#eaf5ff}
-.back{display:inline-block;margin-bottom:18px;font-weight:800;text-decoration:none}</style></head>
+.back{display:inline-block;margin-bottom:18px;font-weight:800;text-decoration:none}pre{background:#0b2a4a;color:#dbeafe;padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:.82rem;line-height:1.7}code{background:#eaf5ff;padding:1px 6px;border-radius:4px}</style></head>
 <body><main>
 <a class="back" href="/">← 返回个人主页</a>
 <h1>MAPK Mainnet Public Chain 验证者招募招标书</h1>
@@ -28,6 +28,16 @@ a{color:#0e6cb5}blockquote{border-left:4px solid #e8c476;background:#fffaf0;marg
 <tr><td>罚没</td><td>双签罚没 5% 并永久移除（tombstone）；长时间离线监禁 1 天</td></tr>
 <tr><td>创世预挖</td><td>10,000,000 MK（团队 / 空投 / 流动性三部分，地址公开）</td></tr>
 </table></div>
+
+<h2>节点如何运行（不是挖矿）</h2>
+<p>本链是 <strong>PoS（权益证明）</strong>，不是 PoW 挖矿：<strong>不需要矿机、不拼算力、不耗电</strong>。验证者的「份额」由质押的 MK 数量决定——质押越多、被委托越多，在出块与投票中的权重越大，奖励按权重分配。节点做的工作是：接收交易、验证签名、轮流打包区块、对区块投票确认（超过 2/3 权重通过即最终确认）。</p>
+<p>运行的是节点程序 <code>mapkd</code>（Go 语言编写，源码在 GitHub 仓库 <code>Tgihg/Everything-has-a-price.</code> 的 <code>mk-chain-testnet/</code> 目录）。普通服务器即可，测试阶段 2 核 2G 起步：</p>
+<pre>go build -o bin/mapkd ./cmd/mapkd
+./bin/mapkd node --genesis genesis.json --key val.json \
+  --listen 0.0.0.0:26656 \
+  --peers &lt;其他节点IP&gt;:26656 \
+  --data data/val --api 127.0.0.1:27656</pre>
+<p>质押满 12,000 MK 后进入验证者集参与出块与投票；离线过久监禁、双签罚没，规则见上表。</p>
 <h2>四、节点运营要求</h2>
 <ul>
 <li>一台可长期在线的服务器或云主机（测试阶段配置要求低，主网前公布推荐配置）</li>
