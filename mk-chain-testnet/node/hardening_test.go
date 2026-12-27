@@ -21,41 +21,44 @@ import (
 func TestVerifyHello(t *testing.T) {
 	key, _ := GenerateKey("peer1")
 	nonce := "0123456789abcdef0123456789abcdef"
+	_, ownEph, _ := newEphemeralKey()  // 验签方（本端）临时公钥
+	_, peerEph, _ := newEphemeralKey() // hello 发送方临时公钥
 	h := &helloMsg{NodeID: key.Address, Listen: "127.0.0.1:26656", Height: 7, LastHash: "abc",
-		ChainID: types.ChainID, PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex}
-	edSig, mlSig, err := key.SignHybrid(helloSignBytes(types.ChainID, nonce, h))
+		ChainID: types.ChainID, PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex,
+		EphPubKeyHex: peerEph}
+	edSig, mlSig, err := key.SignHybrid(helloSignBytes(types.ChainID, nonce, ownEph, h))
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.SigHex, h.MLDSASigHex = edSig, mlSig
-	if err := verifyHello(types.ChainID, nonce, h); err != nil {
+	if err := verifyHello(types.ChainID, nonce, ownEph, h); err != nil {
 		t.Fatalf("valid hello rejected: %v", err)
 	}
 	// 重放旧 hello（challenge 不同）应被拒
-	if err := verifyHello(types.ChainID, "ffffffffffffffffffffffffffffffff", h); err == nil {
+	if err := verifyHello(types.ChainID, "ffffffffffffffffffffffffffffffff", ownEph, h); err == nil {
 		t.Error("replayed hello with wrong challenge should be rejected")
 	}
 	// 篡改高度应被拒
 	bad := *h
 	bad.Height = 999
-	if err := verifyHello(types.ChainID, nonce, &bad); err == nil {
+	if err := verifyHello(types.ChainID, nonce, ownEph, &bad); err == nil {
 		t.Error("tampered hello should be rejected")
 	}
 	// 冒充他人地址（公钥与地址不符）应被拒
 	other, _ := GenerateKey("peer2")
 	bad2 := *h
 	bad2.NodeID = other.Address
-	if err := verifyHello(types.ChainID, nonce, &bad2); err == nil {
+	if err := verifyHello(types.ChainID, nonce, ownEph, &bad2); err == nil {
 		t.Error("hello with mismatched node_id should be rejected")
 	}
 	// 缺 ML-DSA 签名应被拒
 	bad3 := *h
 	bad3.MLDSASigHex = ""
-	if err := verifyHello(types.ChainID, nonce, &bad3); err == nil {
+	if err := verifyHello(types.ChainID, nonce, ownEph, &bad3); err == nil {
 		t.Error("hello without mldsa signature should be rejected")
 	}
 	// 链ID 不符应被拒
-	if err := verifyHello(types.MainnetChainID, nonce, h); err == nil {
+	if err := verifyHello(types.MainnetChainID, nonce, ownEph, h); err == nil {
 		t.Error("hello for other chain should be rejected")
 	}
 }

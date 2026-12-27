@@ -184,6 +184,13 @@ type Genesis struct {
 	// RedelegateCooldownBlocks 转委托冷却期（块数），默认 302400 = 7 天：
 	// 经转委托进入某验证者的委托，在冷却期内不得再从该验证者转出（防刷/防逃罚）
 	RedelegateCooldownBlocks int64 `json:"redelegate_cooldown_blocks,omitempty"`
+	// ---- 自动复投参数（2026-12-27 新增，0 = 默认值）----
+	// AutoCompoundMinUMK 复投触发阈值：可领取收益达到该额才自动转委托，默认 1 MK
+	AutoCompoundMinUMK int64 `json:"auto_compound_min_umk,omitempty"`
+	// AutoCompoundIntervalBlocks 复投结算间隔（块数），默认 10（约 20 秒结算一次）
+	AutoCompoundIntervalBlocks int64 `json:"auto_compound_interval_blocks,omitempty"`
+	// AutoCompoundMaxPerBlock 每块最多结算的复投笔数（防委托人过多拖慢出块），默认 1000
+	AutoCompoundMaxPerBlock int64 `json:"auto_compound_max_per_block,omitempty"`
 }
 
 const (
@@ -201,6 +208,9 @@ const (
 	DefaultMaxCommissionBps         = 5000      // 佣金上限 50%
 	DefaultCommissionDelayBlocks    = 100       // 佣金变更延迟 100 块生效
 	DefaultRedelegateCooldownBlocks = 302400    // 转委托冷却 7 天（与解绑期一致）
+	DefaultAutoCompoundMinUMK       = 1_000_000 // 复投阈值 1 MK
+	DefaultAutoCompoundInterval     = 10        // 每 10 块结算一次
+	DefaultAutoCompoundMaxPerBlock  = 1000      // 每块最多结算 1000 笔复投
 )
 
 func (g *Genesis) SlashDoubleSignRate() int64 {
@@ -273,6 +283,27 @@ func (g *Genesis) RedelegateCooldown() int64 {
 	return DefaultRedelegateCooldownBlocks
 }
 
+func (g *Genesis) AutoCompoundMin() int64 {
+	if g.AutoCompoundMinUMK > 0 {
+		return g.AutoCompoundMinUMK
+	}
+	return DefaultAutoCompoundMinUMK
+}
+
+func (g *Genesis) AutoCompoundInterval() int64 {
+	if g.AutoCompoundIntervalBlocks > 0 {
+		return g.AutoCompoundIntervalBlocks
+	}
+	return DefaultAutoCompoundInterval
+}
+
+func (g *Genesis) AutoCompoundMax() int64 {
+	if g.AutoCompoundMaxPerBlock > 0 {
+		return g.AutoCompoundMaxPerBlock
+	}
+	return DefaultAutoCompoundMaxPerBlock
+}
+
 func (g *Genesis) UnbondingPeriod() int64 {
 	if g.UnbondingBlocks > 0 {
 		return g.UnbondingBlocks
@@ -319,7 +350,8 @@ func (g *Genesis) Validate() error {
 	if g.MinDelegationUMK < 0 || g.DefaultCommissionBps < 0 || g.DefaultCommissionBps > 10000 ||
 		g.MaxCommissionBps < 0 || g.MaxCommissionBps > 10000 || g.CommissionDelayBlocks < 0 ||
 		(g.MaxCommissionBps > 0 && g.DefaultCommissionBps > g.MaxCommissionBps) ||
-		g.RedelegateCooldownBlocks < 0 {
+		g.RedelegateCooldownBlocks < 0 ||
+		g.AutoCompoundMinUMK < 0 || g.AutoCompoundIntervalBlocks < 0 || g.AutoCompoundMaxPerBlock < 0 {
 		return errors.New("delegation params out of range (commission bps 0..10000, default <= max)")
 	}
 	if g.SlashDoubleSignBps < 0 || g.SlashDoubleSignBps > 10000 ||
@@ -432,16 +464,17 @@ func (g *Genesis) Save(path string) error {
 // 交易类型：transfer 转账（空字符串兼容旧链数据）、stake 质押、unstake 退出解绑、
 // evidence 双签证据举报（免手续费）、unjail 监禁期满申请回归
 const (
-	TxTransfer      = "transfer"
-	TxStake         = "stake"
-	TxUnstake       = "unstake"
-	TxEvidence      = "evidence"
-	TxUnjail        = "unjail"
-	TxDelegate      = "delegate"       // 委托给验证者（To=验证者地址）
-	TxUndelegate    = "undelegate"     // 取消委托进入解绑期（To=验证者地址）
-	TxClaim         = "claim"          // 领取收益（To=验证者地址，空=全部领取）
-	TxSetCommission = "set_commission" // 验证者调整佣金（CommissionBps，延迟生效）
-	TxRedelegate    = "redelegate"     // 转委托（SrcValidator -> To，不经解绑，冷却期防刷）
+	TxTransfer        = "transfer"
+	TxStake           = "stake"
+	TxUnstake         = "unstake"
+	TxEvidence        = "evidence"
+	TxUnjail          = "unjail"
+	TxDelegate        = "delegate"          // 委托给验证者（To=验证者地址）
+	TxUndelegate      = "undelegate"        // 取消委托进入解绑期（To=验证者地址）
+	TxClaim           = "claim"             // 领取收益（To=验证者地址，空=全部领取）
+	TxSetCommission   = "set_commission"    // 验证者调整佣金（CommissionBps，延迟生效）
+	TxRedelegate      = "redelegate"        // 转委托（SrcValidator -> To，不经解绑，冷却期防刷）
+	TxSetAutoCompound = "set_auto_compound" // 开关自动复投（To=验证者，AutoCompound=开关）
 )
 
 // DoubleSignEvidence 双签证据：同一验证者在同一高度对两个不同区块哈希的
@@ -536,6 +569,7 @@ type Tx struct {
 	Nonce          int64               `json:"nonce"`
 	Evidence       *DoubleSignEvidence `json:"evidence,omitempty"`       // evidence 交易携带的双签证据
 	CommissionBps  int64               `json:"commission_bps,omitempty"` // set_commission 的新佣金（基点）
+	AutoCompound   bool                `json:"auto_compound,omitempty"`  // set_auto_compound 的开关
 	PubKeyHex      string              `json:"pubkey_hex"`               // Ed25519 公钥
 	SigHex         string              `json:"sig_hex"`                  // Ed25519 签名
 	MLDSAPubKeyHex string              `json:"mldsa_pubkey_hex"`         // ML-DSA-44 公钥
@@ -569,6 +603,13 @@ func (tx *Tx) SignBytes() []byte {
 	case TxRedelegate:
 		return []byte(fmt.Sprintf("%s|v2|redelegate|%s|%s|%s|%d|%d|%d",
 			EffectiveChainID(tx.ChainID), tx.From, tx.SrcValidator, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+	case TxSetAutoCompound:
+		enabled := 0
+		if tx.AutoCompound {
+			enabled = 1
+		}
+		return []byte(fmt.Sprintf("%s|v2|set_auto_compound|%s|%s|%d|%d|%d",
+			EffectiveChainID(tx.ChainID), tx.From, tx.To, enabled, tx.FeeUMK, tx.Nonce))
 	case TxClaim:
 		return []byte(fmt.Sprintf("%s|v2|claim|%s|%s|%d|%d",
 			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.FeeUMK, tx.Nonce))
@@ -676,6 +717,17 @@ func SignRedelegateTx(key *KeyFile, srcValidator, dstValidator string, amountUMK
 	return signTxWith(key, NewRedelegateTx(key, srcValidator, dstValidator, amountUMK, feeUMK, nonce))
 }
 
+// NewSetAutoCompoundTx 构造未签名自动复投开关交易（配合 SignTxForChain）
+func NewSetAutoCompoundTx(key *KeyFile, validator string, enabled bool, feeUMK, nonce int64) *Tx {
+	return &Tx{Type: TxSetAutoCompound, From: key.Address, To: validator, AutoCompound: enabled, FeeUMK: feeUMK, Nonce: nonce}
+}
+
+// SignSetAutoCompoundTx 构造自动复投开关交易：开启后该验证者处可领取收益
+// 达到创世阈值（默认 1 MK）时，在结算块自动转为对同一验证者的新增委托。
+func SignSetAutoCompoundTx(key *KeyFile, validator string, enabled bool, feeUMK, nonce int64) (*Tx, error) {
+	return signTxWith(key, NewSetAutoCompoundTx(key, validator, enabled, feeUMK, nonce))
+}
+
 // SignClaimTx 构造领取收益交易：validator 为空领取全部（自有+各委托），
 // 否则只领取该验证者处的收益（自己是验证者时含佣金与自质押份额）
 func SignClaimTx(key *KeyFile, validator string, feeUMK, nonce int64) (*Tx, error) {
@@ -740,6 +792,16 @@ func (tx *Tx) VerifyBasic() error {
 		}
 		if tx.To == tx.From {
 			return errors.New("cannot redelegate to self (use stake instead)")
+		}
+	case TxSetAutoCompound:
+		if tx.AmountUMK != 0 {
+			return errors.New("set_auto_compound amount must be 0")
+		}
+		if tx.To == "" {
+			return errors.New("bad validator address")
+		}
+		if tx.To == tx.From {
+			return errors.New("cannot auto-compound delegation to self")
 		}
 	case TxClaim:
 		if tx.AmountUMK != 0 {

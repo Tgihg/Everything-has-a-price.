@@ -66,6 +66,8 @@ func main() {
 		err = cmdDelegate(os.Args[2:])
 	case "undelegate":
 		err = cmdUndelegate(os.Args[2:])
+	case "auto-compound":
+		err = cmdAutoCompound(os.Args[2:])
 	case "redelegate":
 		err = cmdRedelegate(os.Args[2:])
 	case "claim":
@@ -97,7 +99,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|delegate|undelegate|redelegate|claim|set-commission|unjail|evidence|send-vote|status|balance|run|init> [参数]")
+	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|delegate|undelegate|redelegate|auto-compound|claim|set-commission|unjail|evidence|send-vote|status|balance|run|init> [参数]")
 	fmt.Println("详见 README.md")
 }
 
@@ -118,8 +120,18 @@ func cmdInitTestnet(args []string) error {
 	maxCommissionBps := fs.Int64("max-commission-bps", 0, "佣金上限基点（0=默认5000=50%）")
 	commissionDelay := fs.Int64("commission-delay-blocks", 0, "佣金变更延迟生效块数（0=默认100；测试可用小值）")
 	redelegateCooldown := fs.Int64("redelegate-cooldown-blocks", 0, "转委托冷却期块数（0=默认302400=7天；测试可用小值）")
+	autoCompoundMinMK := fs.String("auto-compound-min-mk", "", "自动复投阈值 MK（空=默认1）")
+	autoCompoundInterval := fs.Int64("auto-compound-interval-blocks", 0, "自动复投结算间隔块数（0=默认10；测试可用1）")
+	autoCompoundMax := fs.Int64("auto-compound-max-per-block", 0, "每块最多结算复投笔数（0=默认1000）")
 	fs.Parse(args)
-	var minDelegationUMK int64
+	var minDelegationUMK, autoCompoundMinUMK int64
+	if *autoCompoundMinMK != "" {
+		v, err := parseMK(*autoCompoundMinMK)
+		if err != nil {
+			return err
+		}
+		autoCompoundMinUMK = v
+	}
 	if *minDelegationMK != "" {
 		v, err := parseMK(*minDelegationMK)
 		if err != nil {
@@ -136,19 +148,22 @@ func cmdInitTestnet(args []string) error {
 	}
 	genesis := &node.Genesis{
 		ChainID: *chainID, ChainName: types.ChainName,
-		Allocations:              map[string]int64{},
-		UnbondingBlocks:          *unbonding,
-		ValSetDelayBlocks:        *valsetDelay,
-		SlashDoubleSignBps:       *slashBps,
-		SlashReporterRewardBps:   *reporterBps,
-		DowntimeWindowBlocks:     *downtimeWindow,
-		DowntimeMissThresholdBps: *downtimeThreshold,
-		JailBlocks:               *jailBlocks,
-		MinDelegationUMK:         minDelegationUMK,
-		DefaultCommissionBps:     *defaultCommissionBps,
-		MaxCommissionBps:         *maxCommissionBps,
-		CommissionDelayBlocks:    *commissionDelay,
-		RedelegateCooldownBlocks: *redelegateCooldown,
+		Allocations:                map[string]int64{},
+		UnbondingBlocks:            *unbonding,
+		ValSetDelayBlocks:          *valsetDelay,
+		SlashDoubleSignBps:         *slashBps,
+		SlashReporterRewardBps:     *reporterBps,
+		DowntimeWindowBlocks:       *downtimeWindow,
+		DowntimeMissThresholdBps:   *downtimeThreshold,
+		JailBlocks:                 *jailBlocks,
+		MinDelegationUMK:           minDelegationUMK,
+		DefaultCommissionBps:       *defaultCommissionBps,
+		MaxCommissionBps:           *maxCommissionBps,
+		CommissionDelayBlocks:      *commissionDelay,
+		RedelegateCooldownBlocks:   *redelegateCooldown,
+		AutoCompoundMinUMK:         autoCompoundMinUMK,
+		AutoCompoundIntervalBlocks: *autoCompoundInterval,
+		AutoCompoundMaxPerBlock:    *autoCompoundMax,
 	}
 	for i := 1; i <= *nVal; i++ {
 		name := fmt.Sprintf("val%d", i)
@@ -579,6 +594,40 @@ func cmdRedelegate(args []string) error {
 	fmt.Printf("转委托交易已提交 tx_id=%s from=%s src=%s dst=%s amount=%s MK fee=%s MK nonce=%d\n",
 		tx.ID(), tx.From, tx.SrcValidator, tx.To, *amountMK, *feeMK, tx.Nonce)
 	fmt.Println("提示: 不经解绑期立即生效；转入后冷却期（默认7天）内不得再从目标验证者转出；源验证者处已累积收益保留可 claim")
+	return submitTx(*nodeURL, tx)
+}
+
+func cmdAutoCompound(args []string) error {
+	fs := flag.NewFlagSet("auto-compound", flag.ExitOnError)
+	keyPath := fs.String("key", "", "委托人密钥文件")
+	validator := fs.String("validator", "", "验证者地址（委托所在）")
+	enable := fs.Bool("enable", false, "开启自动复投")
+	disable := fs.Bool("disable", false, "关闭自动复投")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *validator == "" || *enable == *disable {
+		return fmt.Errorf("--key, --validator and exactly one of --enable/--disable required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := signForNode(*nodeURL, key, node.NewSetAutoCompoundTx(key, *validator, *enable, fee, nonce))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("自动复投开关交易已提交 tx_id=%s from=%s validator=%s enabled=%v fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, tx.To, *enable, *feeMK, tx.Nonce)
+	fmt.Println("提示: 开启后该验证者处可领取收益达到阈值（默认1 MK）时自动转为新增委托；关闭后收益照常 claim")
 	return submitTx(*nodeURL, tx)
 }
 

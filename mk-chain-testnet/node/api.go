@@ -235,7 +235,10 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"delegation": map[string]any{
 			"min_delegation_umk": n.state.MinDelegationUMK, "default_commission_bps": n.state.DefaultCommissionBps,
 			"max_commission_bps": n.state.MaxCommissionBps, "commission_delay_blocks": n.state.CommissionDelayBlocks,
-			"redelegate_cooldown_blocks": n.state.RedelegateCooldownBlocks,
+			"redelegate_cooldown_blocks":    n.state.RedelegateCooldownBlocks,
+			"auto_compound_min_umk":         n.state.AutoCompoundMinUMK,
+			"auto_compound_interval_blocks": n.state.AutoCompoundInterval,
+			"auto_compound_max_per_block":   n.state.AutoCompoundMaxPerBlock,
 		},
 		"block_time_seconds": types.BlockTimeSeconds,
 		"min_fee_umk":        types.MinFeeUMK,
@@ -458,6 +461,7 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 		RewardMK        string `json:"reward_mk"`
 		TotalSlashedUMK int64  `json:"total_slashed_umk,omitempty"`
 		CommissionBps   int64  `json:"commission_bps,omitempty"`
+		AutoCompound    bool   `json:"auto_compound"`
 	}
 	delegations := []delView{}
 	var totalDelegated int64
@@ -467,7 +471,8 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		dv := delView{Validator: val, AmountUMK: del.AmountUMK, AmountMK: formatMK(del.AmountUMK),
-			RewardUMK: del.RewardUMK, RewardMK: formatMK(del.RewardUMK), TotalSlashedUMK: del.TotalSlashedUMK}
+			RewardUMK: del.RewardUMK, RewardMK: formatMK(del.RewardUMK), TotalSlashedUMK: del.TotalSlashedUMK,
+			AutoCompound: del.AutoCompound}
 		if vst, ok := n.state.Stakes[val]; ok {
 			dv.ValidatorName = vst.Name
 			dv.CommissionBps = vst.CommissionBps
@@ -509,6 +514,8 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	resp["redelegation_locks"] = locks
 	resp["redelegate_cooldown_blocks"] = n.state.RedelegateCooldownBlocks
+	resp["auto_compound_min_umk"] = n.state.AutoCompoundMinUMK
+	resp["auto_compound_interval_blocks"] = n.state.AutoCompoundInterval
 	if st, ok := n.state.Stakes[addr]; ok {
 		resp["stake_umk"] = st.AmountUMK
 		resp["stake_mk"] = formatMK(st.AmountUMK)

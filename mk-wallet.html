@@ -164,6 +164,11 @@
     <label>转委托到（从上面选中的验证者转出，不经解绑期；转入后冷却 7 天内不能再从目标转出）</label>
     <select id="redelValidator" style="width:100%;padding:10px;border-radius:8px"></select>
     <div class="row" style="margin-top:8px"><button id="redelegateBtn" class="ghost">转委托（金额用上面填的）</button></div>
+    <label>自动复投（对上面选中的验证者：收益达阈值默认 1 MK 时自动转为新增委托）</label>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button id="autoCompoundOnBtn" class="ghost">开启自动复投</button>
+      <button id="autoCompoundOffBtn" class="ghost">关闭自动复投</button>
+    </div>
     <div class="hint" id="delInfo"></div>
     <div id="delResult" class="hint" style="font-size:13px"></div>
     <label>我是验证者：调整佣金 %（0-50，延迟生效）</label>
@@ -391,6 +396,13 @@ const MKCrypto = (() => {
     return { chain_id: chainId, type: 'redelegate', from: kp.address, src_validator: srcValidator, to: dstValidator,
       amount_umk: amountUMK, fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
+  async function signSetAutoCompoundTx(kp, validator, enabled, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|set_auto_compound|${kp.address}|${validator}|${enabled ? 1 : 0}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { chain_id: chainId, type: 'set_auto_compound', from: kp.address, to: validator, amount_umk: 0,
+      auto_compound: !!enabled, fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
   async function signClaimTx(kp, validator, feeUMK, nonce, chainId) {
     chainId = chainId || 'mapk-testnet-1';
     const msg = `${chainId}|v2|claim|${kp.address}|${validator || ''}|${feeUMK}|${nonce}`;
@@ -406,7 +418,7 @@ const MKCrypto = (() => {
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
   return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx,
-    signDelegateTx, signUndelegateTx, signRedelegateTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
+    signDelegateTx, signUndelegateTx, signRedelegateTx, signSetAutoCompoundTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 </script>
@@ -459,7 +471,7 @@ async function refreshBalance() {
       '）· 节点：' + apiBase;
     const dels = (a.delegations || []).map(d =>
       '委托 ' + (d.validator_name || d.validator.slice(0, 12) + '…') + '：' + d.amount_mk +
-      ' MK，可领取 ' + d.reward_mk + ' MK').join('；');
+      ' MK，可领取 ' + d.reward_mk + ' MK' + (d.auto_compound ? '（自动复投开）' : '')).join('；');
     const unb = (a.unbonding_delegations || []).map(u =>
       '解绑中 ' + u.amount_mk + ' MK（至高度 ' + u.end_height + '）').join('；');
     $('delInfo').textContent = '可领取收益合计 ' + (a.claimable_reward_mk || '0') + ' MK' +
@@ -725,6 +737,8 @@ async function delAction(kind) {
     if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
     else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
     else if (kind === 'redelegate') tx = await MKCrypto.signRedelegateTx(kp, validator, dstValidator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else if (kind === 'autoCompoundOn' || kind === 'autoCompoundOff')
+      tx = await MKCrypto.signSetAutoCompoundTx(kp, validator, kind === 'autoCompoundOn', feeUMK, acct.nonce, await fetchChainId());
     else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, document.getElementById('delResult'));
     refreshValidators();
@@ -734,6 +748,8 @@ document.getElementById('delegateBtn').addEventListener('click', () => delAction
 document.getElementById('undelegateBtn').addEventListener('click', () => delAction('undelegate'));
 document.getElementById('redelegateBtn').addEventListener('click', () => delAction('redelegate'));
 document.getElementById('claimBtn').addEventListener('click', () => delAction('claim'));
+document.getElementById('autoCompoundOnBtn').addEventListener('click', () => delAction('autoCompoundOn'));
+document.getElementById('autoCompoundOffBtn').addEventListener('click', () => delAction('autoCompoundOff'));
 document.getElementById('commissionBtn').addEventListener('click', async () => {
   if (!kp) { showErr('先创建或导入钱包'); return; }
   const pct = Number(document.getElementById('commissionPct').value);

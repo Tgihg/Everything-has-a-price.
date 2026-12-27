@@ -1,0 +1,74 @@
+MK 公链加固验证日志：P2P 传输加密 + 自动复投（2026-12-27）
+================================================================
+
+一、实现要点
+1. P2P 传输加密（node/transport.go + node/node.go）
+   - challenge 携带每连接临时 X25519 公钥（crypto/ecdh 标准库）；
+     hello 双签（Ed25519+ML-DSA-44）覆盖 challenge nonce + 双方临时公钥，
+     中间人替换任一端密钥交换公钥即验签失败。
+   - 共享秘密经 HKDF-SHA256（手写 RFC5869，Go1.23 无 crypto/hkdf）
+     按方向派生两把 AES-256-GCM 会话密钥（info 含链ID+双方临时公钥）。
+   - 认证后所有消息走加密帧 enc1:+base64(nonce||ct)，帧内单调序号
+     作 nonce 并校验递增，篡改/重放直接断开。
+   - 明文旧节点明确不兼容：challenge 无临时公钥、hello 临时公钥与
+     challenge 不一致、认证后发明文业务消息，一律断开。
+   - 消息大小上限/分批同步（50块/批）/ping 保活在加密后不变。
+2. 自动复投（node/types.go、node/state.go、node/api.go、CLI、钱包页）
+   - 新交易 set_auto_compound（To=验证者，开关双签），手续费可从
+     该验证者处可领取收益扣。
+   - 块末确定性结算：每 auto_compound_interval_blocks（默认10）块，
+     开启复投且收益 >= auto_compound_min_umk（默认1 MK）的委托，
+     收益全额转新增委托；按验证者/委托人地址排序，每块最多
+     auto_compound_max_per_block（默认1000）笔，超出顺延。
+   - 交互：验证者退出/除名或委托清零跳过（收益保留 claim）；
+     监禁中照常；复投额同比例罚没共担；不新建/延长转委托冷却锁，
+     已有锁期间复投额与原委托一起受锁约束。
+   - 创世参数已写入 config/genesis-mainnet.json 与 .example 模板
+     （1 MK / 10 块 / 1000 笔）及 docs/主网创世参数.md。
+   - /account 委托明细新增 auto_compound，/status 与 /account 新增
+     复投参数字段；CLI mapkd auto-compound --enable/--disable；
+     钱包页委托区新增开/关按钮与状态显示。
+
+二、自动化测试
+go build ./... && go vet ./... 全过。
+go test ./... -count=1 全过（node 包 16.0s）。
+新增 node/encryption_compound_test.go：
+- TestTransportSealOpenTamperReplay：加解密往返、重放拒绝、密文篡改
+  拒绝、异链密钥解不开。
+- TestP2PPlaintextOldNodeRejected：旧明文 challenge 被断开。
+- TestP2PMitmEphemeralSwapRejected：hello 换临时公钥被断开。
+- TestP2PEncryptedFrameTamperReplayPlaintextRejected：正常加密 ping
+  接受；重放帧断开；篡改密文断开；认证后明文消息断开。
+- TestAutoCompoundThresholdAndToggle：未开启不复投、开启达阈值全额
+  转委托、低于阈值不触发、关闭后不触发。
+- TestAutoCompoundSlashAndExitBehavior：复投后委托同比例罚 5%、
+  未复投收益保留、验证者除名退出后不再复投复活委托。
+- TestAutoCompoundDeterministicReplay：克隆状态同步推进 30 块，
+  复投结果逐 umk 一致。
+既有 TestVerifyHello 已适配 v3 签名（覆盖双方临时公钥）。
+
+三、4 节点实跑（500ms/块，测试参数：复投阈值 0.1 MK、每块结算）
+init-testnet --validators 4 --auto-compound-interval-blocks 1
+  --auto-compound-min-mk 0.1 --redelegate-cooldown-blocks 20
+- 4 节点加密互联：每节点 peers=6，高度 13 四节点一致，
+  日志「节点认证通过」正常，无断开/拒绝记录。
+- team→alice 转 2000 MK；alice 委托 val1 1000 MK；
+  CLI auto-compound --enable 上链（tx 36cb9b28...）。
+- alice 委托额自动增长：1000 -> 1000.69304 MK（约 2 个 val1 提议块
+  收益复投）-> 高度 43 时 1001.732496 MK，reward 归零；
+  val1 与 val4 两节点查询 height/hash/委托额完全一致
+  （height 43，last_hash 5eef18a72ab8...）。
+- 钱包页 JS（提取 mk-wallet.html 内嵌脚本 node 运行）生成新钱包，
+  签 delegate 500 MK + set_auto_compound 开启，两笔经节点验签上链，
+  委托自动复投 500 -> 500.500018 MK，auto_compound=true。
+
+四、未做/注意
+- 握手 challenge/hello 本身仍明文（只含公钥与签名，无秘密）；
+  身份认证不做连接准入名单（任何人可作普通节点接入，见 README）。
+- API 仍无鉴权（有限流）；经反向代理时限流按代理 IP。
+- 钱包页复投开关只做 JS 签名实测，未经 Liu 手机确认；
+  推送时记得同步 web/mk-wallet.html 与根目录副本。
+- 改动文件：node/{transport.go(新),node.go,types.go,state.go,api.go,
+  encryption_compound_test.go(新),hardening_test.go}、cmd/mapkd/main.go、
+  web/mk-wallet.html、config/genesis-mainnet{,.example}.json、
+  docs/主网创世参数.md、README.md、本日志。

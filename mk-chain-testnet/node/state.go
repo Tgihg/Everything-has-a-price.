@@ -40,6 +40,7 @@ type Delegation struct {
 	AmountUMK       int64 `json:"amount_umk"`
 	RewardUMK       int64 `json:"reward_umk,omitempty"`
 	TotalSlashedUMK int64 `json:"total_slashed_umk,omitempty"`
+	AutoCompound    bool  `json:"auto_compound,omitempty"` // 开启后收益达阈值自动转委托
 }
 
 // UnbondingDelegation 取消委托/验证者退出后进入解绑期的委托额，
@@ -95,6 +96,10 @@ type State struct {
 	// RedelegationLocks 委托人 -> 验证者 -> 冷却结束高度：经转委托进入该
 	// 验证者的委托，冷却期内不得再从该验证者转出（防刷/防逃罚，类 Cosmos）
 	RedelegationLocks map[string]map[string]int64 `json:"redelegation_locks,omitempty"`
+	// ---- 自动复投参数（创世定版）----
+	AutoCompoundMinUMK      int64 `json:"auto_compound_min_umk"`
+	AutoCompoundInterval    int64 `json:"auto_compound_interval_blocks"`
+	AutoCompoundMaxPerBlock int64 `json:"auto_compound_max_per_block"`
 	// blockIncome 本块累计手续费验证者分成（与出块奖励一起在块末分配），不落盘
 	blockIncome int64
 }
@@ -124,6 +129,9 @@ func GenesisState(g *Genesis) *State {
 		UnbondingDelegations:     map[string][]UnbondingDelegation{},
 		RedelegateCooldownBlocks: g.RedelegateCooldown(),
 		RedelegationLocks:        map[string]map[string]int64{},
+		AutoCompoundMinUMK:       g.AutoCompoundMin(),
+		AutoCompoundInterval:     g.AutoCompoundInterval(),
+		AutoCompoundMaxPerBlock:  g.AutoCompoundMax(),
 	}
 	for addr, amt := range g.Allocations {
 		s.Balances[addr] += amt
@@ -428,6 +436,15 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 		if s.Balances[tx.From] < tx.FeeUMK {
 			return errors.New("insufficient balance for fee")
 		}
+	case TxSetAutoCompound:
+		del := s.Delegations[tx.To][tx.From]
+		if del == nil || (del.AmountUMK <= 0 && del.RewardUMK <= 0) {
+			return errors.New("no delegation at this validator to toggle auto-compound")
+		}
+		// 手续费可从该验证者处可领取收益扣（余额为 0 也能开关，避免死锁）
+		if s.Balances[tx.From]+del.RewardUMK < tx.FeeUMK {
+			return errors.New("insufficient balance + reward for fee")
+		}
 	case TxClaim:
 		// 手续费可从领取的收益里扣（余额为 0 也能 claim，避免死锁）
 		if s.ClaimableReward(tx.From, tx.To) <= 0 {
@@ -571,6 +588,16 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 			s.RedelegationLocks[tx.From] = locks
 		}
 		locks[tx.To] = blockHeight + s.RedelegateCooldownBlocks
+	case TxSetAutoCompound:
+		del := s.Delegations[tx.To][tx.From]
+		// 手续费先扣余额，不足扣该处可领取收益
+		if s.Balances[tx.From] >= tx.FeeUMK {
+			s.Balances[tx.From] -= tx.FeeUMK
+		} else {
+			del.RewardUMK -= tx.FeeUMK - s.Balances[tx.From]
+			s.Balances[tx.From] = 0
+		}
+		del.AutoCompound = tx.AutoCompound
 	case TxClaim:
 		s.Balances[tx.From] += s.claimRewards(tx.From, tx.To) - tx.FeeUMK
 	case TxSetCommission:
@@ -766,6 +793,7 @@ func (s *State) ValidateAndApplyBlock(b *Block) error {
 	// 提议者本块总收入 = 出块奖励 + 手续费 90% 分成，按委托比例分配为可领取收益
 	trial.distributeProposerIncome(b.Proposer, b.RewardUMK+trial.blockIncome)
 	trial.blockIncome = 0
+	trial.settleAutoCompound(b.Height)
 	trial.TotalIssuedUMK += b.RewardUMK
 	trial.Height = b.Height
 	trial.LastHash = b.Hash
@@ -879,6 +907,56 @@ func (s *State) applyPendingCommissions(height int64) {
 			st.CommissionBps = st.PendingCommissionBps
 			st.PendingCommissionBps = 0
 			st.CommissionEffectiveHeight = 0
+		}
+	}
+}
+
+// settleAutoCompound 自动复投结算：每 AutoCompoundInterval 块执行一次，
+// 开启复投且可领取收益 >= 阈值的委托，收益全额转为对同一验证者的新增委托。
+// 确定性：按验证者地址、委托人地址排序扫描，每块最多结算 MaxPerBlock 笔，
+// 超出部分顺延到下一结算块——所有节点结果一致。
+// 交互规则：
+//   - 验证者已退出解绑/被除名：跳过（收益保留可 claim，不复活已退出委托）
+//   - 委托额已为 0（全额取消委托）：跳过，不自动重建委托
+//   - 监禁中的验证者：照常复投（仍是绑定状态，只是监禁期无新收益）
+//   - 罚没：复投新增委托与原委托同比例共担；未复投收益保留可 claim
+//   - 转委托冷却：复投不新建/不延长冷却锁；已有冷却锁期间复投的金额
+//     与原委托一起受该锁约束（冷却期内不得转委托转出，取消委托不受限）
+func (s *State) settleAutoCompound(height int64) {
+	if s.AutoCompoundInterval <= 0 || height%s.AutoCompoundInterval != 0 {
+		return
+	}
+	validators := make([]string, 0, len(s.Delegations))
+	for val := range s.Delegations {
+		validators = append(validators, val)
+	}
+	sort.Strings(validators)
+	settled := int64(0)
+	for _, val := range validators {
+		if settled >= s.AutoCompoundMaxPerBlock {
+			return
+		}
+		st, ok := s.Stakes[val]
+		if !ok || st.Unbonding || s.Tombstoned[val] {
+			continue
+		}
+		delegators := make([]string, 0, len(s.Delegations[val]))
+		for addr := range s.Delegations[val] {
+			delegators = append(delegators, addr)
+		}
+		sort.Strings(delegators)
+		for _, addr := range delegators {
+			if settled >= s.AutoCompoundMaxPerBlock {
+				return
+			}
+			del := s.Delegations[val][addr]
+			if !del.AutoCompound || del.AmountUMK <= 0 || del.RewardUMK < s.AutoCompoundMinUMK {
+				continue
+			}
+			del.AmountUMK += del.RewardUMK
+			s.TotalDelegatedUMK += del.RewardUMK
+			del.RewardUMK = 0
+			settled++
 		}
 	}
 }

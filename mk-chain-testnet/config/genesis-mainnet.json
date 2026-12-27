@@ -48,5 +48,8 @@
     }
   ],
   "valset_delay_blocks": 10,
-  "redelegate_cooldown_blocks": 302400
+  "redelegate_cooldown_blocks": 302400,
+  "auto_compound_min_umk": 1000000,
+  "auto_compound_interval_blocks": 10,
+  "auto_compound_max_per_block": 1000
 }
