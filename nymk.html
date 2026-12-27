@@ -2,11 +2,16 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#2e4370;background:linear-gradient(160deg,#eaf3ff 0%,#fdeef5 55%,#fff7ea 100%);min-height:100vh;padding:22px 16px 40px}
 .wrap{max-width:520px;margin:auto}
-h1{font-size:30px;margin:6px 0 2px;letter-spacing:.5px}h1 span{color:#e56aa0}
-.sub{color:#6b7fa3;font-size:14px;line-height:1.7;margin-bottom:16px;word-break:break-all}
+h1{font-size:32px;margin:6px 0 2px;letter-spacing:.5px}h1 span{background:linear-gradient(90deg,#5b9bf0,#e56aa0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:#6b7fa3;font-size:13.5px;line-height:1.7;margin-bottom:14px;word-break:break-all}
 .card{background:rgba(255,255,255,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.9);border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 10px 30px rgba(90,120,190,.14)}
-.price{display:flex;justify-content:space-between;gap:10px;text-align:center}
-.price div{flex:1}.price b{display:block;font-size:19px;color:#24365e}.price small{color:#8494b5;font-size:12px}
+h3{margin:2px 0 10px;font-size:18px}
+.bigprice{text-align:center;padding:6px 0 2px}
+.bigprice b{font-size:40px;color:#24365e;letter-spacing:.5px}
+.bigprice small{display:block;color:#8494b5;font-size:13px;margin-top:2px}
+.stats{display:flex;gap:8px;text-align:center;margin-top:14px}
+.stats div{flex:1;background:#f4f8ff;border-radius:14px;padding:10px 4px}
+.stats b{display:block;font-size:16px;color:#24365e}.stats small{color:#8494b5;font-size:12px}
 button{width:100%;padding:15px;font-size:16px;font-weight:600;border:none;border-radius:16px;background:linear-gradient(90deg,#7db4f0,#f49ac1);color:#fff;margin:10px 0;cursor:pointer}
 button:disabled{background:#cfd8ea;cursor:default}
 .tabs{display:flex;gap:8px;margin:8px 0}
@@ -17,21 +22,64 @@ input:focus{border-color:#f49ac1}
 .row{display:flex;justify-content:space-between;font-size:13.5px;color:#6b7fa3;margin:8px 2px 0}
 .row b{color:#24365e}
 .quote{font-size:15px;color:#e56aa0;font-weight:600;min-height:24px;margin-top:6px}
-h3{margin:2px 0 8px;font-size:18px}
-#log{word-break:break-all;background:rgba(255,255,255,.8);padding:14px;border-radius:16px;white-space:pre-wrap;font-size:13.5px;line-height:1.7}
-#info{font-size:14px;color:#5b6f96;word-break:break-all}
+#log{word-break:break-all;background:rgba(255,255,255,.8);padding:14px;border-radius:16px;white-space:pre-wrap;font-size:13.5px;line-height:1.7;display:none}
+#info{font-size:13.5px;color:#5b6f96;word-break:break-all;text-align:center}
 .balances{display:flex;gap:8px;text-align:center}
 .balances div{flex:1;background:#f4f8ff;border-radius:14px;padding:10px 4px}
 .balances b{display:block;font-size:16px;color:#24365e}.balances small{color:#8494b5;font-size:12px}
+canvas{width:100%;height:180px;display:block}
+.chartmeta{display:flex;justify-content:space-between;font-size:13px;color:#6b7fa3;margin-top:8px}
+.chartmeta b{color:#24365e}
+.note{font-size:12.5px;color:#93a5c4;line-height:1.6;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{color:#8494b5;font-weight:500;text-align:right;padding:6px 2px;border-bottom:1px solid #e3ebf8}
+th:first-child{text-align:left}
+td{text-align:right;padding:9px 2px;border-bottom:1px solid #eef3fd;color:#24365e;font-variant-numeric:tabular-nums}
+td:first-child{text-align:left;font-weight:600}
+.coverbar{height:12px;background:#eef3fd;border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.coverbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7db4f0,#f49ac1);border-radius:99px;transition:width .6s}
+.total{font-size:26px;font-weight:700;color:#24365e}
+.fail{color:#d9536a}
 </style></head>
 <body><div class="wrap">
 <h1><span>NYMK</span> 兑换</h1>
-<div class="sub">Mapk six point seven United States dollars<br>1 USD = 6.7 NYMK 起步，NYMK 美元价年化 +3.6%，每秒增长。<br>合约 0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4</div>
-<div class="card price">
-<div><b id="p1">—</b><small>1 NYMK 美元价</small></div>
+<div class="sub">1 USD = 6.7 NYMK 起步，NYMK 美元价年化 +3.6%、每秒增长，买入与赎回都按合约当前价结算。普通转账收 0.3% 税。<br>合约 0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4</div>
+
+<div class="card">
+<div class="bigprice"><b id="p1">—</b><small>1 NYMK 当前美元价（合约公式价）</small></div>
+<div class="stats">
 <div><b id="p2">—</b><small>1 USD 可换 NYMK</small></div>
 <div><b id="p3">—</b><small>总供应 NYMK</small></div>
+<div><b id="p4">—</b><small>上线以来涨幅</small></div>
 </div>
+</div>
+
+<div class="card"><h3>价格走势</h3>
+<div class="tabs" id="rangeTabs">
+<button data-d="7">7天</button>
+<button data-d="30" class="on">30天</button>
+<button data-d="90">90天</button>
+<button data-d="365">1年</button>
+</div>
+<canvas id="chart" width="960" height="360"></canvas>
+<div class="chartmeta"><span>区间起始价 <b id="cStart">—</b></span><span>当前价 <b id="cNow">—</b></span><span>区间涨幅 <b id="cChg">—</b></span></div>
+<div class="note">这是合约定价公式的价格：起始价 $0.149254（2026-12-26 上线）×（1 + 3.6% × 已过年数），按秒线性增长。不是市场成交价，二级市场价格可能不同。</div>
+</div>
+
+<div class="card"><h3>赎回储备</h3>
+<div class="row" style="margin-top:0"><span>储备钱包可赎回总额</span></div>
+<div class="total" id="reserveTotal">—</div>
+<table>
+<tr><th>稳定币</th><th>储备余额</th><th>已授权额度</th><th>可赎回</th></tr>
+<tr><td>USDT</td><td id="rBalUSDT">—</td><td id="rAllowUSDT">—</td><td id="rRedeemUSDT">—</td></tr>
+<tr><td>USDC</td><td id="rBalUSDC">—</td><td id="rAllowUSDC">—</td><td id="rRedeemUSDC">—</td></tr>
+<tr><td>USDG</td><td id="rBalUSDG">—</td><td id="rAllowUSDG">—</td><td id="rRedeemUSDG">—</td></tr>
+</table>
+<div class="coverbar"><i id="coverFill"></i></div>
+<div class="row"><span>全部 NYMK 按当前价赎回需 <b id="redeemNeed">—</b></span><b id="coverPct">—</b></div>
+<div class="note">可赎回 = min（储备余额，已授权额度），逐币计算后汇总；赎回时从储备钱包 0x49Ad…1350 付出对应稳定币。数据链上实时读取，每 30 秒刷新。储备不足时赎回会失败，请以页面数字为准。</div>
+</div>
+
 <button id="connect">连接钱包</button>
 <div id="info"></div>
 <div class="card" id="balCard" style="display:none"><h3>我的余额</h3>
@@ -41,1188 +89,178 @@ h3{margin:2px 0 8px;font-size:18px}
 <div><b id="bUSDC">—</b><small>USDC</small></div>
 <div><b id="bUSDG">—</b><small>USDG</small></div>
 </div></div>
+
 <div class="card"><h3>买入 NYMK</h3>
 <div class="tabs" id="buyTabs">
-<button data-s="0x779ded0c9e1022225f8e0630b35a9b54be713736" class="on">USDT</button>
-<button data-s="0xb6ceceab302e2e4948951ee7843fc24e92933061">USDC</button>
-<button data-s="0x4ae46a509f6b1d9056937ba4500cb143933d2dc8">USDG</button>
+<button data-s="USDT" class="on">USDT</button>
+<button data-s="USDC">USDC</button>
+<button data-s="USDG">USDG</button>
 </div>
 <input id="buyAmt" type="number" inputmode="decimal" placeholder="支付金额（美元）">
 <div class="row"><span>钱包可用</span><b id="buyAvail">—</b></div>
 <div class="quote" id="buyQuote"></div>
 <button id="buy" disabled>授权并买入</button></div>
+
 <div class="card"><h3>赎回 NYMK</h3>
 <div class="tabs" id="sellTabs">
-<button data-s="0x779ded0c9e1022225f8e0630b35a9b54be713736" class="on">USDT</button>
-<button data-s="0xb6ceceab302e2e4948951ee7843fc24e92933061">USDC</button>
-<button data-s="0x4ae46a509f6b1d9056937ba4500cb143933d2dc8">USDG</button>
+<button data-s="USDT" class="on">USDT</button>
+<button data-s="USDC">USDC</button>
+<button data-s="USDG">USDG</button>
 </div>
 <input id="sellAmt" type="number" inputmode="decimal" placeholder="赎回 NYMK 数量">
 <div class="row"><span>持有 NYMK</span><b id="sellAvail">—</b></div>
+<div class="row"><span>该币种可赎回上限</span><b id="sellCap">—</b></div>
 <div class="quote" id="sellQuote"></div>
 <button id="sell" disabled>赎回</button></div>
-<div class="card"><h3>收款钱包授权</h3>
-<div class="sub" style="margin:0">仅收款钱包 0x49Ad…1350 需要：连接后点此授权三种稳定币，用户才能赎回。</div>
-<button id="reserveApprove" disabled>授权 USDT / USDC / USDG</button></div>
+
 <div id="log"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 <script>
 const TOKEN="0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4";
-const ABI=[
-  {
-    "inputs": [
-      {
-        "internalType": "string",
-        "name": "name_",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "symbol_",
-        "type": "string"
-      },
-      {
-        "internalType": "address",
-        "name": "reserveWallet_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "feeWallet_",
-        "type": "address"
-      },
-      {
-        "internalType": "address[]",
-        "name": "stables_",
-        "type": "address[]"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "constructor"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "spender",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "allowance",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "needed",
-        "type": "uint256"
-      }
-    ],
-    "name": "ERC20InsufficientAllowance",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "sender",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "balance",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "needed",
-        "type": "uint256"
-      }
-    ],
-    "name": "ERC20InsufficientBalance",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "approver",
-        "type": "address"
-      }
-    ],
-    "name": "ERC20InvalidApprover",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "receiver",
-        "type": "address"
-      }
-    ],
-    "name": "ERC20InvalidReceiver",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "sender",
-        "type": "address"
-      }
-    ],
-    "name": "ERC20InvalidSender",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "spender",
-        "type": "address"
-      }
-    ],
-    "name": "ERC20InvalidSpender",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "owner",
-        "type": "address"
-      }
-    ],
-    "name": "OwnableInvalidOwner",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "OwnableUnauthorizedAccount",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "ReentrancyGuardReentrantCall",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "token",
-        "type": "address"
-      }
-    ],
-    "name": "SafeERC20FailedOperation",
-    "type": "error"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "owner",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "spender",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "value",
-        "type": "uint256"
-      }
-    ],
-    "name": "Approval",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "blocked",
-        "type": "bool"
-      }
-    ],
-    "name": "BlacklistSet",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "stableIn",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "tokensOut",
-        "type": "uint256"
-      }
-    ],
-    "name": "Bought",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "oldWallet",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "newWallet",
-        "type": "address"
-      }
-    ],
-    "name": "FeeWalletChanged",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "previousOwner",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "newOwner",
-        "type": "address"
-      }
-    ],
-    "name": "OwnershipTransferred",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "buyPaused",
-        "type": "bool"
-      },
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "sellPaused",
-        "type": "bool"
-      }
-    ],
-    "name": "PausedSet",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "oldWallet",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "newWallet",
-        "type": "address"
-      }
-    ],
-    "name": "ReserveWalletChanged",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "user",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "tokensIn",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "stableOut",
-        "type": "uint256"
-      }
-    ],
-    "name": "Sold",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "allowed",
-        "type": "bool"
-      }
-    ],
-    "name": "StableSet",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "oldBps",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "newBps",
-        "type": "uint256"
-      }
-    ],
-    "name": "TaxChanged",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "bool",
-        "name": "exempt",
-        "type": "bool"
-      }
-    ],
-    "name": "TaxExemptSet",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "value",
-        "type": "uint256"
-      }
-    ],
-    "name": "Transfer",
-    "type": "event"
-  },
-  {
-    "inputs": [],
-    "name": "APR_BPS",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "BPS",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "MAX_TAX_BPS",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "TOKENS_PER_USD_X10",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "YEAR",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "owner",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "spender",
-        "type": "address"
-      }
-    ],
-    "name": "allowance",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "spender",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "value",
-        "type": "uint256"
-      }
-    ],
-    "name": "approve",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      }
-    ],
-    "name": "balanceOf",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "blacklisted",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "stableAmount",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "minTokensOut",
-        "type": "uint256"
-      }
-    ],
-    "name": "buy",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "tokensOut",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "buyPaused",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "currentPrice",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "decimals",
-    "outputs": [
-      {
-        "internalType": "uint8",
-        "name": "",
-        "type": "uint8"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "feeWallet",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "isStable",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "name",
-    "outputs": [
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "owner",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "stableAmount",
-        "type": "uint256"
-      }
-    ],
-    "name": "quoteBuy",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "tokenAmount",
-        "type": "uint256"
-      }
-    ],
-    "name": "quoteSell",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "renounceOwnership",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "reserveWallet",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "tokenAmount",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint256",
-        "name": "minStableOut",
-        "type": "uint256"
-      }
-    ],
-    "name": "sell",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "stableOut",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "sellPaused",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      },
-      {
-        "internalType": "bool",
-        "name": "blocked",
-        "type": "bool"
-      }
-    ],
-    "name": "setBlacklisted",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "wallet",
-        "type": "address"
-      }
-    ],
-    "name": "setFeeWallet",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "bool",
-        "name": "buyPaused_",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "sellPaused_",
-        "type": "bool"
-      }
-    ],
-    "name": "setPaused",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "wallet",
-        "type": "address"
-      }
-    ],
-    "name": "setReserveWallet",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "stable",
-        "type": "address"
-      },
-      {
-        "internalType": "bool",
-        "name": "allowed",
-        "type": "bool"
-      }
-    ],
-    "name": "setStable",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "uint256",
-        "name": "bps",
-        "type": "uint256"
-      }
-    ],
-    "name": "setTaxBps",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "account",
-        "type": "address"
-      },
-      {
-        "internalType": "bool",
-        "name": "exempt",
-        "type": "bool"
-      }
-    ],
-    "name": "setTaxExempt",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "startPrice",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "startTime",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "symbol",
-    "outputs": [
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "taxBps",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "name": "taxExempt",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "tokensPerUsd",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "totalSupply",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "value",
-        "type": "uint256"
-      }
-    ],
-    "name": "transfer",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "from",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "to",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "value",
-        "type": "uint256"
-      }
-    ],
-    "name": "transferFrom",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "newOwner",
-        "type": "address"
-      }
-    ],
-    "name": "transferOwnership",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  }
-];
+const RESERVE="0x49ad9155ac1e4308f3cb2e583b19e98d426a1350";
 const STABLES={USDT:"0x779ded0c9e1022225f8e0630b35a9b54be713736",USDC:"0xb6ceceab302e2e4948951ee7843fc24e92933061",USDG:"0x4ae46a509f6b1d9056937ba4500cb143933d2dc8"};
+const ABI=[
+"function currentPrice() view returns(uint256)",
+"function tokensPerUsd() view returns(uint256)",
+"function totalSupply() view returns(uint256)",
+"function startTime() view returns(uint256)",
+"function startPrice() view returns(uint256)",
+"function balanceOf(address) view returns(uint256)",
+"function quoteBuy(address,uint256) view returns(uint256)",
+"function quoteSell(address,uint256) view returns(uint256)",
+"function buy(address,uint256,uint256) returns(uint256)",
+"function sell(address,uint256,uint256) returns(uint256)"];
 const ERC20=["function approve(address,uint256) returns(bool)","function allowance(address,address) view returns(uint256)","function balanceOf(address) view returns(uint256)"];
-const rpc=new ethers.JsonRpcProvider("https://rpc.xlayer.tech");
+const rpc=new ethers.JsonRpcProvider("https://rpc.xlayer.tech",196,{batchMaxCount:5,staticNetwork:true});
 const read=new ethers.Contract(TOKEN,ABI,rpc);
-let signer,me,token,buyStable=STABLES.USDT,sellStable=STABLES.USDT;
-const balances={};
-const log=m=>{document.getElementById('log').textContent+=m+"\n";};
+let signer,me,token,buyStable="USDT",sellStable="USDT";
+const balances={},redeemable={};
+let startTime=1798215398,startPrice=10/67,rangeDays=30; // 链上读取成功后覆盖
+const $=id=>document.getElementById(id);
+const log=m=>{const el=$('log');el.style.display='block';el.textContent+=m+"\n";};
 const fmt=(v,d=4)=>Number(v).toLocaleString(undefined,{maximumFractionDigits:d});
-function tabs(id,cb){const el=document.getElementById(id);el.querySelectorAll('button').forEach(b=>b.onclick=()=>{el.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(b.dataset.s,b.textContent);});}
-tabs('buyTabs',(s,n)=>{buyStable=s;updAvail();quoteBuy();});
-tabs('sellTabs',s=>{sellStable=s;quoteSell();});
-function updAvail(){const name=Object.keys(STABLES).find(k=>STABLES[k]===buyStable);
- document.getElementById('buyAvail').textContent=me?(fmt(balances[name]||0,6)+" "+name):"未连接";
- document.getElementById('sellAvail').textContent=me?fmt(balances.NYMK||0,4):"未连接";}
-async function refresh(){
- try{const[p,t,s]=await Promise.all([read.currentPrice(),read.tokensPerUsd(),read.totalSupply()]);
- document.getElementById('p1').textContent="$"+fmt(ethers.formatEther(p),6);
- document.getElementById('p2').textContent=fmt(ethers.formatEther(t),4);
- document.getElementById('p3').textContent=fmt(ethers.formatEther(s),2);
- if(me){
-  const jobs=[read.balanceOf(me),...Object.values(STABLES).map(a=>new ethers.Contract(a,ERC20,rpc).balanceOf(me))];
-  const[n,u,c,g]=await Promise.all(jobs);
-  balances.NYMK=ethers.formatEther(n);balances.USDT=ethers.formatUnits(u,6);balances.USDC=ethers.formatUnits(c,6);balances.USDG=ethers.formatUnits(g,6);
-  document.getElementById('balCard').style.display='block';
-  document.getElementById('bNYMK').textContent=fmt(balances.NYMK,2);
-  document.getElementById('bUSDT').textContent=fmt(balances.USDT,2);
-  document.getElementById('bUSDC').textContent=fmt(balances.USDC,2);
-  document.getElementById('bUSDG').textContent=fmt(balances.USDG,2);
-  updAvail();
- }
- }catch(e){}
+const fmtUsd=v=>"$"+fmt(v,6);
+function tabs(id,cb){const el=$(id);el.querySelectorAll('button').forEach(b=>b.onclick=()=>{el.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(b.dataset);});}
+tabs('buyTabs',d=>{buyStable=d.s;updAvail();quoteBuy();});
+tabs('sellTabs',d=>{sellStable=d.s;updAvail();quoteSell();});
+tabs('rangeTabs',d=>{rangeDays=+d.d;drawChart();});
+function priceAt(ts){const el=Math.max(0,ts-startTime);return startPrice*(1+0.036*el/31536000);}
+function drawChart(){
+ const now=Math.floor(Date.now()/1000),from=now-rangeDays*86400;
+ const cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+ ctx.clearRect(0,0,W,H);
+ const pts=[];for(let i=0;i<=60;i++){const t=from+(now-from)*i/60;pts.push([t,priceAt(t)]);}
+ let lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1]));
+ if(hi-lo<1e-9){hi+=1e-6;lo-=1e-6;}
+ const pad=(hi-lo)*0.25;hi+=pad;lo-=pad;
+ const X=t=>40+(W-70)*(t-from)/(now-from),Y=p=>H-40-(H-80)*(p-lo)/(hi-lo);
+ ctx.strokeStyle="#e3ebf8";ctx.lineWidth=1;
+ for(let i=0;i<=3;i++){const y=40+(H-80)*i/3;ctx.beginPath();ctx.moveTo(40,y);ctx.lineTo(W-30,y);ctx.stroke();}
+ const grad=ctx.createLinearGradient(40,0,W-30,0);grad.addColorStop(0,"#7db4f0");grad.addColorStop(1,"#f49ac1");
+ ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));
+ ctx.strokeStyle=grad;ctx.lineWidth=4;ctx.lineJoin="round";ctx.stroke();
+ ctx.lineTo(X(now),H-40);ctx.lineTo(X(from),H-40);ctx.closePath();
+ const fill=ctx.createLinearGradient(0,40,0,H-40);fill.addColorStop(0,"rgba(244,154,193,.28)");fill.addColorStop(1,"rgba(125,180,240,.03)");
+ ctx.fillStyle=fill;ctx.fill();
+ const last=pts[pts.length-1];
+ ctx.beginPath();ctx.arc(X(last[0]),Y(last[1]),7,0,7);ctx.fillStyle="#e56aa0";ctx.fill();
+ ctx.fillStyle="#8494b5";ctx.font="24px sans-serif";
+ const d0=new Date(from*1000),d1=new Date(now*1000);
+ const ds=d=>(d.getMonth()+1)+"/"+d.getDate();
+ ctx.fillText(ds(d0),40,H-8);ctx.textAlign="right";ctx.fillText(ds(d1),W-30,H-8);ctx.textAlign="left";
+ $('cStart').textContent=fmtUsd(pts[0][1]);
+ $('cNow').textContent=fmtUsd(last[1]);
+ $('cChg').textContent="+"+fmt((last[1]/pts[0][1]-1)*100,4)+"%";
 }
-refresh();setInterval(refresh,10000);
-document.getElementById('connect').onclick=async()=>{
+function updAvail(){
+ $('buyAvail').textContent=me?(fmt(balances[buyStable]||0,6)+" "+buyStable):"未连接";
+ $('sellAvail').textContent=me?fmt(balances.NYMK||0,4):"未连接";
+ $('sellCap').textContent=redeemable[sellStable]!==undefined?fmtUsd(redeemable[sellStable]):"—";
+}
+async function refresh(){
+ try{
+  const[p,t,s,st,sp]=await Promise.all([read.currentPrice(),read.tokensPerUsd(),read.totalSupply(),read.startTime(),read.startPrice()]);
+  startTime=Number(st);startPrice=Number(ethers.formatEther(sp));
+  const price=Number(ethers.formatEther(p)),supply=Number(ethers.formatEther(s));
+  $('p1').textContent=fmtUsd(price);
+  $('p2').textContent=fmt(ethers.formatEther(t),4);
+  $('p3').textContent=fmt(supply,2);
+  $('p4').textContent="+"+fmt((price/startPrice-1)*100,4)+"%";
+  drawChart();
+  // 储备：逐币余额+授权
+  let totalRedeem=0;
+  for(const[n,a]of Object.entries(STABLES)){
+   const c=new ethers.Contract(a,ERC20,rpc);
+   const[bal,allow]=await Promise.all([c.balanceOf(RESERVE),c.allowance(RESERVE,TOKEN)]);
+   const b=Number(ethers.formatUnits(bal,6)),al=Number(ethers.formatUnits(allow,6));
+   redeemable[n]=Math.min(b,al);totalRedeem+=redeemable[n];
+   $('rBal'+n).textContent=fmtUsd(b);
+   $('rAllow'+n).textContent=al>1e9?"超大额度":fmtUsd(al);
+   $('rRedeem'+n).textContent=fmtUsd(redeemable[n]);
+  }
+  const need=supply*price;
+  $('reserveTotal').textContent=fmtUsd(totalRedeem);
+  $('redeemNeed').textContent=fmtUsd(need);
+  const pct=need>0?totalRedeem/need*100:100;
+  $('coverPct').textContent="覆盖率 "+fmt(pct,1)+"%";
+  $('coverFill').style.width=Math.min(100,pct)+"%";
+  updAvail();
+ }catch(e){
+  $('reserveTotal').innerHTML='<span class="fail">读取失败</span>';
+  for(const n of Object.keys(STABLES)){$('rBal'+n).textContent="读取失败";$('rAllow'+n).textContent="读取失败";$('rRedeem'+n).textContent="读取失败";}
+ }
+ if(me){
+  try{
+   const jobs=[read.balanceOf(me),...Object.values(STABLES).map(a=>new ethers.Contract(a,ERC20,rpc).balanceOf(me))];
+   const[n,u,c,g]=await Promise.all(jobs);
+   balances.NYMK=ethers.formatEther(n);balances.USDT=ethers.formatUnits(u,6);balances.USDC=ethers.formatUnits(c,6);balances.USDG=ethers.formatUnits(g,6);
+   $('balCard').style.display='block';
+   $('bNYMK').textContent=fmt(balances.NYMK,2);
+   $('bUSDT').textContent=fmt(balances.USDT,2);
+   $('bUSDC').textContent=fmt(balances.USDC,2);
+   $('bUSDG').textContent=fmt(balances.USDG,2);
+   updAvail();
+  }catch(e){}
+ }
+}
+drawChart();refresh();setInterval(refresh,30000);
+$('connect').onclick=async()=>{
  try{const eth=window.okxwallet?.ethereum||window.okxwallet||window.ethereum;
  if(!eth){log('请在 OKX 钱包内置浏览器打开本页');return;}
  await eth.request({method:'eth_requestAccounts'});
  try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:'0xc4'}]});}catch(e){await eth.request({method:'wallet_addEthereumChain',params:[{chainId:'0xc4',chainName:'X Layer',nativeCurrency:{name:'OKB',symbol:'OKB',decimals:18},rpcUrls:['https://rpc.xlayer.tech']}]});}
  signer=await new ethers.BrowserProvider(eth).getSigner();me=await signer.getAddress();
  token=new ethers.Contract(TOKEN,ABI,signer);
- document.getElementById('info').textContent="已连接："+me;
- document.getElementById('connect').textContent="钱包已连接";
- ['buy','sell','reserveApprove'].forEach(id=>document.getElementById(id).disabled=false);
+ $('info').textContent="已连接："+me;
+ $('connect').textContent="钱包已连接";
+ ['buy','sell'].forEach(id=>$(id).disabled=false);
  refresh();}catch(e){log('连接失败：'+(e.message||e));}
 };
-async function quoteBuy(){const v=parseFloat(document.getElementById('buyAmt').value);const el=document.getElementById('buyQuote');
+async function quoteBuy(){const v=parseFloat($('buyAmt').value);const el=$('buyQuote');
  if(!v){el.textContent="";return;}
- const q=await read.quoteBuy(buyStable,ethers.parseUnits(String(v),6));
- el.textContent="预计得到 ≈ "+fmt(ethers.formatEther(q),4)+" NYMK";}
-async function quoteSell(){const v=parseFloat(document.getElementById('sellAmt').value);const el=document.getElementById('sellQuote');
+ try{const q=await read.quoteBuy(STABLES[buyStable],ethers.parseUnits(String(v),6));
+ el.textContent="预计得到 ≈ "+fmt(ethers.formatEther(q),4)+" NYMK";}catch(e){el.textContent="报价读取失败";}}
+async function quoteSell(){const v=parseFloat($('sellAmt').value);const el=$('sellQuote');
  if(!v){el.textContent="";return;}
- const q=await read.quoteSell(sellStable,ethers.parseEther(String(v)));
- el.textContent="预计拿回 ≈ $"+fmt(ethers.formatUnits(q,6),6);}
-document.getElementById('buyAmt').oninput=quoteBuy;
-document.getElementById('sellAmt').oninput=quoteSell;
-document.getElementById('buy').onclick=async()=>{
- try{const amt=ethers.parseUnits(document.getElementById('buyAmt').value,6);
- const sc=new ethers.Contract(buyStable,ERC20,signer);
+ try{const q=await read.quoteSell(STABLES[sellStable],ethers.parseEther(String(v)));
+ const usd=Number(ethers.formatUnits(q,6));
+ el.textContent="预计拿回 ≈ "+fmtUsd(usd)+(redeemable[sellStable]!==undefined&&usd>redeemable[sellStable]?"（超过该币种可赎回上限，会失败）":"");
+ }catch(e){el.textContent="报价读取失败";}}
+$('buyAmt').oninput=quoteBuy;
+$('sellAmt').oninput=quoteSell;
+$('buy').onclick=async()=>{
+ try{const amt=ethers.parseUnits($('buyAmt').value,6);
+ const sc=new ethers.Contract(STABLES[buyStable],ERC20,signer);
  if(await sc.allowance(me,TOKEN)<amt){log('先授权…');await (await sc.approve(TOKEN,amt)).wait();}
- const q=await read.quoteBuy(buyStable,amt);
- log('买入中…');const tx=await token.buy(buyStable,amt,q*999n/1000n);log('交易：'+tx.hash);await tx.wait();log('买入成功');refresh();
+ const q=await read.quoteBuy(STABLES[buyStable],amt);
+ log('买入中…');const tx=await token.buy(STABLES[buyStable],amt,q*999n/1000n);log('交易：'+tx.hash);await tx.wait();log('买入成功');refresh();
  }catch(e){log('买入失败：'+(e.shortMessage||e.message||e));}
 };
-document.getElementById('sell').onclick=async()=>{
- try{const amt=ethers.parseEther(document.getElementById('sellAmt').value);
- const q=await read.quoteSell(sellStable,amt);
- log('赎回中…');const tx=await token.sell(sellStable,amt,q*999n/1000n);log('交易：'+tx.hash);await tx.wait();log('赎回成功');refresh();
+$('sell').onclick=async()=>{
+ try{const amt=ethers.parseEther($('sellAmt').value);
+ const q=await read.quoteSell(STABLES[sellStable],amt);
+ log('赎回中…');const tx=await token.sell(STABLES[sellStable],amt,q*999n/1000n);log('交易：'+tx.hash);await tx.wait();log('赎回成功');refresh();
  }catch(e){log('赎回失败：'+(e.shortMessage||e.message||e));}
-};
-document.getElementById('reserveApprove').onclick=async()=>{
- try{for(const[n,s]of Object.entries(STABLES)){
- const sc=new ethers.Contract(s,ERC20,signer);log('授权 '+n+'…');await (await sc.approve(TOKEN,ethers.MaxUint256)).wait();}
- log('三种稳定币授权完成');}catch(e){log('授权失败：'+(e.shortMessage||e.message||e));}
 };
 </script></body></html>
