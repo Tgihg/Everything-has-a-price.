@@ -90,6 +90,11 @@ type State struct {
 	Delegations           map[string]map[string]*Delegation `json:"delegations,omitempty"`           // 验证者 -> 委托人 -> 委托
 	UnbondingDelegations  map[string][]UnbondingDelegation  `json:"unbonding_delegations,omitempty"` // 委托人 -> 解绑中委托
 	TotalDelegatedUMK     int64                             `json:"total_delegated_umk,omitempty"`   // 生效委托总额
+	// ---- 转委托 ----
+	RedelegateCooldownBlocks int64 `json:"redelegate_cooldown_blocks"`
+	// RedelegationLocks 委托人 -> 验证者 -> 冷却结束高度：经转委托进入该
+	// 验证者的委托，冷却期内不得再从该验证者转出（防刷/防逃罚，类 Cosmos）
+	RedelegationLocks map[string]map[string]int64 `json:"redelegation_locks,omitempty"`
 	// blockIncome 本块累计手续费验证者分成（与出块奖励一起在块末分配），不落盘
 	blockIncome int64
 }
@@ -117,6 +122,8 @@ func GenesisState(g *Genesis) *State {
 		CommissionDelayBlocks:    g.CommissionDelay(),
 		Delegations:              map[string]map[string]*Delegation{},
 		UnbondingDelegations:     map[string][]UnbondingDelegation{},
+		RedelegateCooldownBlocks: g.RedelegateCooldown(),
+		RedelegationLocks:        map[string]map[string]int64{},
 	}
 	for addr, amt := range g.Allocations {
 		s.Balances[addr] += amt
@@ -169,6 +176,14 @@ func (s *State) Clone() *State {
 	c.UnbondingDelegations = make(map[string][]UnbondingDelegation, len(s.UnbondingDelegations))
 	for d, list := range s.UnbondingDelegations {
 		c.UnbondingDelegations[d] = append([]UnbondingDelegation{}, list...)
+	}
+	c.RedelegationLocks = make(map[string]map[string]int64, len(s.RedelegationLocks))
+	for d, m := range s.RedelegationLocks {
+		cm := make(map[string]int64, len(m))
+		for v, end := range m {
+			cm[v] = end
+		}
+		c.RedelegationLocks[d] = cm
 	}
 	c.GenesisSet = append([]GenesisValidator{}, s.GenesisSet...)
 	c.PendingSets = make([]PendingValSet, len(s.PendingSets))
@@ -390,6 +405,29 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 		if s.Balances[tx.From] < tx.FeeUMK {
 			return errors.New("insufficient balance for fee")
 		}
+	case TxRedelegate:
+		del := s.Delegations[tx.SrcValidator][tx.From]
+		if del == nil || del.AmountUMK < tx.AmountUMK {
+			return errors.New("insufficient delegated amount at source validator to redelegate")
+		}
+		// 最低额：转入额须 >= 最低委托 1 MK；全额转走可例外（清仓不留尘埃委托）
+		if tx.AmountUMK < s.MinDelegationUMK && tx.AmountUMK != del.AmountUMK {
+			return fmt.Errorf("redelegation below minimum %d umk (1 MK), unless moving the full delegation", s.MinDelegationUMK)
+		}
+		// 冷却期：经转委托进入源验证者的委托，冷却未满不得再转出
+		if end := s.RedelegationLocks[tx.From][tx.SrcValidator]; end > s.Height+1 {
+			return fmt.Errorf("redelegation cooldown: delegation at source validator locked until height %d", end)
+		}
+		st, ok := s.Stakes[tx.To]
+		if !ok || st.AmountUMK < types.ValidatorMinStakeUMK {
+			return errors.New("destination validator not found or self-stake below 12000 MK")
+		}
+		if st.Unbonding || s.Tombstoned[tx.To] {
+			return errors.New("destination validator is unbonding/tombstoned, cannot redelegate")
+		}
+		if s.Balances[tx.From] < tx.FeeUMK {
+			return errors.New("insufficient balance for fee")
+		}
 	case TxClaim:
 		// 手续费可从领取的收益里扣（余额为 0 也能 claim，避免死锁）
 		if s.ClaimableReward(tx.From, tx.To) <= 0 {
@@ -506,6 +544,33 @@ func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 		del.AmountUMK -= tx.AmountUMK
 		s.TotalDelegatedUMK -= tx.AmountUMK
 		s.addUnbondingDelegation(tx.From, tx.To, tx.AmountUMK, blockHeight+s.UnbondingBlocks)
+	case TxRedelegate:
+		s.Balances[tx.From] -= tx.FeeUMK
+		src := s.Delegations[tx.SrcValidator][tx.From]
+		src.AmountUMK -= tx.AmountUMK // 源处已累积可领取收益保留，随时 claim
+		if s.Delegations == nil {
+			s.Delegations = map[string]map[string]*Delegation{}
+		}
+		m := s.Delegations[tx.To]
+		if m == nil {
+			m = map[string]*Delegation{}
+			s.Delegations[tx.To] = m
+		}
+		dst := m[tx.From]
+		if dst == nil {
+			dst = &Delegation{}
+			m[tx.From] = dst
+		}
+		dst.AmountUMK += tx.AmountUMK // 生效委托总额不变，只是权重在验证者间转移
+		if s.RedelegationLocks == nil {
+			s.RedelegationLocks = map[string]map[string]int64{}
+		}
+		locks := s.RedelegationLocks[tx.From]
+		if locks == nil {
+			locks = map[string]int64{}
+			s.RedelegationLocks[tx.From] = locks
+		}
+		locks[tx.To] = blockHeight + s.RedelegateCooldownBlocks
 	case TxClaim:
 		s.Balances[tx.From] += s.claimRewards(tx.From, tx.To) - tx.FeeUMK
 	case TxSetCommission:
@@ -644,6 +709,16 @@ func (s *State) matureUnbonding(height int64) {
 		if st.Unbonding && st.UnbondEndHeight <= height {
 			s.Balances[addr] += st.AmountUMK + st.RewardUMK
 			delete(s.Stakes, addr)
+		}
+	}
+	for delegator, locks := range s.RedelegationLocks {
+		for val, end := range locks {
+			if end <= height {
+				delete(locks, val)
+			}
+		}
+		if len(locks) == 0 {
+			delete(s.RedelegationLocks, delegator)
 		}
 	}
 	for delegator, list := range s.UnbondingDelegations {

@@ -181,6 +181,9 @@ type Genesis struct {
 	MaxCommissionBps int64 `json:"max_commission_bps,omitempty"`
 	// CommissionDelayBlocks 佣金变更延迟生效块数，默认 100（防钓鱼式突然涨佣金）
 	CommissionDelayBlocks int64 `json:"commission_delay_blocks,omitempty"`
+	// RedelegateCooldownBlocks 转委托冷却期（块数），默认 302400 = 7 天：
+	// 经转委托进入某验证者的委托，在冷却期内不得再从该验证者转出（防刷/防逃罚）
+	RedelegateCooldownBlocks int64 `json:"redelegate_cooldown_blocks,omitempty"`
 }
 
 const (
@@ -193,10 +196,11 @@ const (
 	DefaultDowntimeMissThresholdBps = 5000  // 错过 >50%
 	DefaultJailBlocks               = 43200 // 1 天
 
-	DefaultMinDelegationUMK      = 1_000_000 // 最低委托 1 MK
-	DefaultCommissionBps         = 1000      // 默认佣金 10%
-	DefaultMaxCommissionBps      = 5000      // 佣金上限 50%
-	DefaultCommissionDelayBlocks = 100       // 佣金变更延迟 100 块生效
+	DefaultMinDelegationUMK         = 1_000_000 // 最低委托 1 MK
+	DefaultCommissionBps            = 1000      // 默认佣金 10%
+	DefaultMaxCommissionBps         = 5000      // 佣金上限 50%
+	DefaultCommissionDelayBlocks    = 100       // 佣金变更延迟 100 块生效
+	DefaultRedelegateCooldownBlocks = 302400    // 转委托冷却 7 天（与解绑期一致）
 )
 
 func (g *Genesis) SlashDoubleSignRate() int64 {
@@ -262,6 +266,13 @@ func (g *Genesis) CommissionDelay() int64 {
 	return DefaultCommissionDelayBlocks
 }
 
+func (g *Genesis) RedelegateCooldown() int64 {
+	if g.RedelegateCooldownBlocks > 0 {
+		return g.RedelegateCooldownBlocks
+	}
+	return DefaultRedelegateCooldownBlocks
+}
+
 func (g *Genesis) UnbondingPeriod() int64 {
 	if g.UnbondingBlocks > 0 {
 		return g.UnbondingBlocks
@@ -307,7 +318,8 @@ func (g *Genesis) Validate() error {
 	}
 	if g.MinDelegationUMK < 0 || g.DefaultCommissionBps < 0 || g.DefaultCommissionBps > 10000 ||
 		g.MaxCommissionBps < 0 || g.MaxCommissionBps > 10000 || g.CommissionDelayBlocks < 0 ||
-		(g.MaxCommissionBps > 0 && g.DefaultCommissionBps > g.MaxCommissionBps) {
+		(g.MaxCommissionBps > 0 && g.DefaultCommissionBps > g.MaxCommissionBps) ||
+		g.RedelegateCooldownBlocks < 0 {
 		return errors.New("delegation params out of range (commission bps 0..10000, default <= max)")
 	}
 	if g.SlashDoubleSignBps < 0 || g.SlashDoubleSignBps > 10000 ||
@@ -429,6 +441,7 @@ const (
 	TxUndelegate    = "undelegate"     // 取消委托进入解绑期（To=验证者地址）
 	TxClaim         = "claim"          // 领取收益（To=验证者地址，空=全部领取）
 	TxSetCommission = "set_commission" // 验证者调整佣金（CommissionBps，延迟生效）
+	TxRedelegate    = "redelegate"     // 转委托（SrcValidator -> To，不经解绑，冷却期防刷）
 )
 
 // DoubleSignEvidence 双签证据：同一验证者在同一高度对两个不同区块哈希的
@@ -517,6 +530,7 @@ type Tx struct {
 	Name           string              `json:"name,omitempty"` // stake 时的验证者名字（可选）
 	From           string              `json:"from"`
 	To             string              `json:"to,omitempty"`
+	SrcValidator   string              `json:"src_validator,omitempty"` // redelegate 的源验证者（To 为目标验证者）
 	AmountUMK      int64               `json:"amount_umk"`
 	FeeUMK         int64               `json:"fee_umk"`
 	Nonce          int64               `json:"nonce"`
@@ -552,6 +566,9 @@ func (tx *Tx) SignBytes() []byte {
 	case TxUndelegate:
 		return []byte(fmt.Sprintf("%s|v2|undelegate|%s|%s|%d|%d|%d",
 			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
+	case TxRedelegate:
+		return []byte(fmt.Sprintf("%s|v2|redelegate|%s|%s|%s|%d|%d|%d",
+			EffectiveChainID(tx.ChainID), tx.From, tx.SrcValidator, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce))
 	case TxClaim:
 		return []byte(fmt.Sprintf("%s|v2|claim|%s|%s|%d|%d",
 			EffectiveChainID(tx.ChainID), tx.From, tx.To, tx.FeeUMK, tx.Nonce))
@@ -647,6 +664,18 @@ func SignUndelegateTx(key *KeyFile, validator string, amountUMK, feeUMK, nonce i
 	return signTxWith(key, tx)
 }
 
+// NewRedelegateTx 构造未签名转委托交易（配合 SignTxForChain）
+func NewRedelegateTx(key *KeyFile, srcValidator, dstValidator string, amountUMK, feeUMK, nonce int64) *Tx {
+	return &Tx{Type: TxRedelegate, From: key.Address, SrcValidator: srcValidator, To: dstValidator,
+		AmountUMK: amountUMK, FeeUMK: feeUMK, Nonce: nonce}
+}
+
+// SignRedelegateTx 构造转委托交易：委托从 srcValidator 直接转到 dstValidator，
+// 不经解绑期；转入后冷却期内不得再从 dstValidator 转出（防刷）。
+func SignRedelegateTx(key *KeyFile, srcValidator, dstValidator string, amountUMK, feeUMK, nonce int64) (*Tx, error) {
+	return signTxWith(key, NewRedelegateTx(key, srcValidator, dstValidator, amountUMK, feeUMK, nonce))
+}
+
 // SignClaimTx 构造领取收益交易：validator 为空领取全部（自有+各委托），
 // 否则只领取该验证者处的收益（自己是验证者时含佣金与自质押份额）
 func SignClaimTx(key *KeyFile, validator string, feeUMK, nonce int64) (*Tx, error) {
@@ -698,6 +727,19 @@ func (tx *Tx) VerifyBasic() error {
 		}
 		if tx.To == tx.From {
 			return errors.New("cannot delegate to self (use stake instead)")
+		}
+	case TxRedelegate:
+		if tx.AmountUMK <= 0 {
+			return errors.New("redelegate amount must be > 0")
+		}
+		if tx.SrcValidator == "" || tx.To == "" {
+			return errors.New("bad src/dst validator address")
+		}
+		if tx.SrcValidator == tx.To {
+			return errors.New("cannot redelegate to the same validator")
+		}
+		if tx.To == tx.From {
+			return errors.New("cannot redelegate to self (use stake instead)")
 		}
 	case TxClaim:
 		if tx.AmountUMK != 0 {

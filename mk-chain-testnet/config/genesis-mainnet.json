@@ -47,5 +47,6 @@
       "stake_umk": 12000000000
     }
   ],
-  "valset_delay_blocks": 10
+  "valset_delay_blocks": 10,
+  "redelegate_cooldown_blocks": 302400
 }

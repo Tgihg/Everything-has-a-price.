@@ -1,0 +1,50 @@
+MK 公链加固实测记录（2026-12-27）
+内容：P2P 双签握手认证 + 连接/消息上限、API 按 IP 限流 + 请求体上限、redelegate 转委托
+环境：本机 4 节点进程，500ms/块，init-testnet --validators 4 --redelegate-cooldown-blocks 20 --unbonding-blocks 30
+经济参数未改：5 MK/块、每 1000 万块 ×0.98、手续费 0.01 MK 90/10、质押门槛 12000 MK、委托最低 1 MK、佣金默认 10%
+
+=== 自动化测试 ===
+go build ./... && go vet ./... 全过
+go test ./... -count=1 全过（chain/crypto/keeper/node，node 包含 4 节点集成、
+动态验证者、罚没、委托与新增 hardening_test.go）
+新增测试覆盖：
+- TestVerifyHello：正常 hello 通过；重放（challenge 不符）、篡改高度、
+  地址与公钥不符、缺 ML-DSA 签名、链ID 不符均拒绝
+- TestP2PUnauthenticatedRejected：未认证直发 vote 断开；伪造 hello 双签断开
+- TestP2PMessageSizeAndPerIPLimit：单条消息超上限断开；单 IP 第 3 条连接被拒（上限设 2 测）
+- TestAPIRateLimitAndBodyCap：超 64KB 请求体 413；POST /tx 突发后 429；
+  读接口额度独立、突发 120 后 429
+- TestRedelegate：转 400/1000 MK 总额不变、权重转移、只扣手续费、源收益保留、
+  冷却锁高度正确；冷却期内转出拒绝；同验证者/低于 1 MK 非全额/超源额/
+  目标非合格验证者均拒绝；冷却期满转回成功
+- TestRedelegateGenesisParam：默认 302400、创世参数生效、负值校验拒绝
+
+=== 4 节点实跑 ===
+启动 4 节点，5 秒后 val1: height=8 peers=6 validators=4，日志 6 条「节点认证通过」
+（每节点与另 3 节点双向连接共 6 条，均完成 challenge 双签握手）
+team -> alice 2000 MK 上链；alice 委托 val1 1000 MK 上链
+  alice balance=999.99 MK，claimable=0.346776 MK（val1 提议分配）
+CLI redelegate alice val1 -> val2 400 MK（tx 0d8fd848...）上链：
+  val1 委托剩 600 MK（收益 0.907214 MK 保留），val2 委托 400 MK
+  balance=999.98（只扣 0.01 手续费），redelegation_locks=[val2 冷却至高度 41]
+冷却期内立即 redelegate val2 -> val1 100 MK：
+  节点 400 拒绝 "redelegation cooldown: locked until height 41"，CLI 退出码 1
+钱包页 JS（web/mk-wallet.html 内嵌 MKCrypto，Node 提取执行）签 redelegate
+  val1 -> val2 100 MK，POST /tx 返回 200 in mempool，上链后 val1/val2 各 500 MK，
+  冷却锁更新至高度 50；JS 派生地址与 alice 密钥文件一致
+四节点高度一致：api 27656-27659 均 height=39 peers=6，继续出块至 40
+
+=== 攻击面抽测（实跑节点） ===
+未认证 TCP 直发 {"type":"vote",...}：收到 challenge 后连接被服务端关闭
+API 写限流：连发 25 次 POST /tx（空 JSON）到 val3 API：
+  前 20 次 400（参数错误），第 21 次起 429
+API 请求体上限：POST 约 100KB JSON 到 val4 API：413
+
+=== 未做 / 说明 ===
+- P2P 仍明文 TCP，无传输加密；握手只证明对方持有地址私钥，
+  不做连接准入名单（任何人可作普通节点同步/gossip，验证者权限靠质押集）
+- API 无鉴权；经反向代理时限流按代理 IP 计一桶，真实 IP 限流需代理层做
+- redelegate 冷却为「转入后不得从目标转出」单锁模型（每委托人每验证者一个锁），
+  非 Cosmos 的多条目模型；委托收益自动复投仍未做
+- 未推 GitHub（按任务要求由主会话处理）；钱包页 redelegate 仅 JS 签名实测，
+  未经 Liu 手机确认

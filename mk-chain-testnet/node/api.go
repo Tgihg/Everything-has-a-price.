@@ -2,15 +2,20 @@ package node
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/mapk/mapk-chain/x/mk/types"
 )
 
-// HTTP API（无鉴权，仅供测试网钱包/区块浏览器使用，勿把 API 端口暴露到公网）：
+// HTTP API（无鉴权，带按 IP 限流与请求体上限；钱包/区块浏览器使用，
+// 公开部署仍建议走反向代理做 TLS 与更细粒度防护）：
 //
 //	GET  /status              链状态：高度/最新哈希/验证者数/累计发行/已销毁
 //	GET  /blocks?limit=20     最新区块列表（新→旧，limit 上限 100）
@@ -22,7 +27,70 @@ import (
 //
 // 全部端点带 CORS 头，方便钱包/浏览器网页跨域调用。
 
+// ---- API 限流：按 IP 令牌桶，读接口与 POST /tx 分开额度 ----
+// 读：突发 120、回填 5/秒（300/分钟，钱包/浏览器 2 秒轮询绰绰有余）；
+// 写（POST /tx）：突发 20、回填 0.5/秒（30/分钟，防刷交易验签 CPU）。
+// 注意：经反向代理时 RemoteAddr 是代理 IP，全站共用一桶——
+// 公开部署应在代理层按真实 IP 限流或透传后另行配置。
+type ipBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+type ipRateLimiter struct {
+	mu      sync.Mutex
+	buckets map[string]*ipBucket
+	burst   float64
+	refill  float64 // 每秒回填令牌数
+}
+
+func newIPRateLimiter(burst, refillPerSec float64) *ipRateLimiter {
+	return &ipRateLimiter{buckets: map[string]*ipBucket{}, burst: burst, refill: refillPerSec}
+}
+
+func (l *ipRateLimiter) allow(ip string) bool {
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	// 顺带清理长期不活跃的桶，防 map 无限增长
+	if len(l.buckets) > 10000 {
+		for k, b := range l.buckets {
+			if now.Sub(b.last) > 10*time.Minute {
+				delete(l.buckets, k)
+			}
+		}
+	}
+	b, ok := l.buckets[ip]
+	if !ok {
+		b = &ipBucket{tokens: l.burst, last: now}
+		l.buckets[ip] = b
+	}
+	b.tokens += now.Sub(b.last).Seconds() * l.refill
+	if b.tokens > l.burst {
+		b.tokens = l.burst
+	}
+	b.last = now
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+func clientIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+// maxTxBodyBytes POST /tx 请求体上限：一笔混合双签交易约 8KB，
+// 证据交易约 15KB，64KB 足够且能挡住超大请求体。
+const maxTxBodyBytes = 64 << 10
+
 func (n *Node) apiHandler() http.Handler {
+	readLimiter := newIPRateLimiter(120, 5)
+	writeLimiter := newIPRateLimiter(20, 0.5)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", n.handleStatus)
 	mux.HandleFunc("/blocks", n.handleBlocks)
@@ -30,7 +98,19 @@ func (n *Node) apiHandler() http.Handler {
 	mux.HandleFunc("/validators", n.handleValidators)
 	mux.HandleFunc("/account", n.handleAccount)
 	mux.HandleFunc("/tx", n.handleTx)
-	return corsMiddleware(mux)
+	limited := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limiter := readLimiter
+		if r.Method == http.MethodPost {
+			limiter = writeLimiter
+		}
+		if !limiter.allow(clientIP(r)) {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "rate limit exceeded, slow down", http.StatusTooManyRequests)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	return corsMiddleware(limited)
 }
 
 func corsMiddleware(next http.Handler) http.Handler {
@@ -155,6 +235,7 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"delegation": map[string]any{
 			"min_delegation_umk": n.state.MinDelegationUMK, "default_commission_bps": n.state.DefaultCommissionBps,
 			"max_commission_bps": n.state.MaxCommissionBps, "commission_delay_blocks": n.state.CommissionDelayBlocks,
+			"redelegate_cooldown_blocks": n.state.RedelegateCooldownBlocks,
 		},
 		"block_time_seconds": types.BlockTimeSeconds,
 		"min_fee_umk":        types.MinFeeUMK,
@@ -416,6 +497,18 @@ func (n *Node) handleAccount(w http.ResponseWriter, r *http.Request) {
 		unbondingDels = append(unbondingDels, unbView{e.Validator, e.AmountUMK, formatMK(e.AmountUMK), e.EndHeight})
 	}
 	resp["unbonding_delegations"] = unbondingDels
+	type lockView struct {
+		Validator string `json:"validator"`
+		EndHeight int64  `json:"cooldown_end_height"`
+	}
+	locks := []lockView{}
+	for val, end := range n.state.RedelegationLocks[addr] {
+		if end > n.state.Height {
+			locks = append(locks, lockView{val, end})
+		}
+	}
+	resp["redelegation_locks"] = locks
+	resp["redelegate_cooldown_blocks"] = n.state.RedelegateCooldownBlocks
 	if st, ok := n.state.Stakes[addr]; ok {
 		resp["stake_umk"] = st.AmountUMK
 		resp["stake_mk"] = formatMK(st.AmountUMK)
@@ -456,7 +549,13 @@ func (n *Node) handleTx(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPost:
 		var tx Tx
+		r.Body = http.MaxBytesReader(w, r.Body, maxTxBodyBytes)
 		if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "request body too large (max 64KB)", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}

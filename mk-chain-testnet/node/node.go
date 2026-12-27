@@ -2,6 +2,9 @@ package node
 
 import (
 	"bufio"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +16,9 @@ import (
 	"sync"
 	"time"
 
+	mapkcrypto "github.com/mapk/mapk-chain/crypto"
 	"github.com/mapk/mapk-chain/x/mk/keeper"
+	"github.com/mapk/mapk-chain/x/mk/types"
 )
 
 type Config struct {
@@ -25,6 +30,12 @@ type Config struct {
 	APIAddr   string        // HTTP API 监听地址，可空
 	BlockTime time.Duration // 出块间隔，默认 2 秒
 	Logger    *log.Logger
+	// ---- P2P 防护（0 = 默认值）----
+	MaxPeersPerIP    int           // 单 IP 连接数上限，默认 16（同机多节点双向连接需留余量）
+	MaxPeers         int           // 总连接数上限，默认 64
+	MaxMessageBytes  int           // 单条 P2P 消息大小上限，默认 16MiB，超限断开
+	HandshakeTimeout time.Duration // 握手认证超时，默认 10 秒
+	ReadTimeout      time.Duration // 已认证连接读空闲超时，默认 90 秒（有 ping 保活）
 }
 
 type msgEnvelope struct {
@@ -33,11 +44,60 @@ type msgEnvelope struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
+// P2P 握手：连接建立后双方各发一个随机 challenge，对方须回 hello——
+// 带节点混合公钥，并对 challenge + 身份字段做 Ed25519+ML-DSA 双签。
+// 验签通过（且地址由公钥派生、链ID 一致）才算认证，未认证连接的
+// 其他消息一律丢弃；伪造节点/旧版无签名 hello 直接断开。
+type challengeMsg struct {
+	Nonce string `json:"nonce"`
+}
+
 type helloMsg struct {
-	NodeID   string `json:"node_id"`
-	Listen   string `json:"listen"`
-	Height   int64  `json:"height"`
-	LastHash string `json:"last_hash"`
+	NodeID         string `json:"node_id"`
+	Listen         string `json:"listen"`
+	Height         int64  `json:"height"`
+	LastHash       string `json:"last_hash"`
+	ChainID        string `json:"chain_id"`
+	PubKeyHex      string `json:"pubkey_hex"`
+	MLDSAPubKeyHex string `json:"mldsa_pubkey_hex"`
+	SigHex         string `json:"sig_hex"`
+	MLDSASigHex    string `json:"mldsa_sig_hex"`
+}
+
+func helloSignBytes(chainID, nonce string, h *helloMsg) []byte {
+	return []byte(fmt.Sprintf("%s|v2|hello|%s|%s|%s|%d|%s",
+		EffectiveChainID(chainID), nonce, h.NodeID, h.Listen, h.Height, h.LastHash))
+}
+
+// verifyHello 校验 hello 双签与身份：地址须由混合公钥派生，签名须覆盖
+// 本端发出的 challenge（防重放旧 hello 冒充节点）。
+func verifyHello(chainID, nonce string, h *helloMsg) error {
+	if EffectiveChainID(h.ChainID) != EffectiveChainID(chainID) {
+		return fmt.Errorf("hello chain_id %q does not match this chain %q", h.ChainID, chainID)
+	}
+	pub, err := hex.DecodeString(h.PubKeyHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return errors.New("hello bad ed25519 pubkey")
+	}
+	mlPub, err := hex.DecodeString(h.MLDSAPubKeyHex)
+	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+		return errors.New("hello missing/bad mldsa pubkey: hybrid signature required")
+	}
+	if AddressFromPubKeys(pub, mlPub) != h.NodeID {
+		return errors.New("hello node_id does not match hybrid pubkeys")
+	}
+	sig, err := hex.DecodeString(h.SigHex)
+	if err != nil {
+		return errors.New("hello bad ed25519 signature encoding")
+	}
+	mlSig, err := hex.DecodeString(h.MLDSASigHex)
+	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+		return errors.New("hello missing/bad mldsa signature: hybrid signature required")
+	}
+	if !mapkcrypto.VerifyHybrid(pub, mlPub, helloSignBytes(chainID, nonce, h), sig, mlSig) {
+		return errors.New("hello hybrid signature verification failed")
+	}
+	return nil
 }
 
 type syncRequest struct {
@@ -49,9 +109,12 @@ type syncResponse struct {
 }
 
 type peerConn struct {
-	conn net.Conn
-	mu   sync.Mutex
-	id   string
+	conn      net.Conn
+	mu        sync.Mutex
+	id        string // 认证通过后的对端节点地址
+	ip        string // 对端 IP（连接数限额用）
+	challenge string // 本端发出的握手 challenge（hex）
+	authed    bool
 }
 
 func (p *peerConn) send(env *msgEnvelope) {
@@ -110,6 +173,21 @@ func NewNode(cfg Config) (*Node, error) {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = log.Default()
+	}
+	if cfg.MaxPeersPerIP <= 0 {
+		cfg.MaxPeersPerIP = 16
+	}
+	if cfg.MaxPeers <= 0 {
+		cfg.MaxPeers = 64
+	}
+	if cfg.MaxMessageBytes <= 0 {
+		cfg.MaxMessageBytes = 16 << 20
+	}
+	if cfg.HandshakeTimeout <= 0 {
+		cfg.HandshakeTimeout = 10 * time.Second
+	}
+	if cfg.ReadTimeout <= 0 {
+		cfg.ReadTimeout = 90 * time.Second
 	}
 	if _, err := cfg.Key.HybridKey(); err != nil {
 		return nil, err
@@ -188,7 +266,13 @@ func (n *Node) Start() error {
 	n.wg.Add(1)
 	go n.consensusLoop()
 	if n.cfg.APIAddr != "" {
-		n.apiSrv = &http.Server{Addr: n.cfg.APIAddr, Handler: n.apiHandler()}
+		n.apiSrv = &http.Server{
+			Addr: n.cfg.APIAddr, Handler: n.apiHandler(),
+			ReadHeaderTimeout: 5 * time.Second, // 防慢速请求头占用
+			ReadTimeout:       15 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		}
 		go func() {
 			if err := n.apiSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				n.logger.Printf("API 服务错误: %v", err)
@@ -279,15 +363,110 @@ func (n *Node) waitConnClosed(conn net.Conn) {
 	}
 }
 
+func remoteIP(conn net.Conn) string {
+	if addr, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
+		return addr.IP.String()
+	}
+	host, _, err := net.SplitHostPort(conn.RemoteAddr().String())
+	if err != nil {
+		return conn.RemoteAddr().String()
+	}
+	return host
+}
+
+// registerConn 注册新连接：先查总连接数/单 IP 连接数上限（超限直接断开，
+// 防连接洪泛），再发随机 challenge 等对方双签 hello 认证。
 func (n *Node) registerConn(conn net.Conn) {
-	p := &peerConn{conn: conn}
+	ip := remoteIP(conn)
+	nonceBytes := make([]byte, 16)
+	if _, err := rand.Read(nonceBytes); err != nil {
+		conn.Close()
+		return
+	}
+	p := &peerConn{conn: conn, ip: ip, challenge: hex.EncodeToString(nonceBytes)}
 	n.mu.Lock()
+	sameIP := 0
+	for other := range n.peers {
+		if other.ip == ip {
+			sameIP++
+		}
+	}
+	if len(n.peers) >= n.cfg.MaxPeers || sameIP >= n.cfg.MaxPeersPerIP {
+		n.mu.Unlock()
+		n.logger.Printf("拒绝连接 %s：超过连接上限（总 %d，单IP %d）", conn.RemoteAddr(), n.cfg.MaxPeers, n.cfg.MaxPeersPerIP)
+		conn.Close()
+		return
+	}
 	n.peers[p] = true
+	n.mu.Unlock()
+	payload, _ := json.Marshal(challengeMsg{Nonce: p.challenge})
+	p.send(&msgEnvelope{Type: "challenge", From: n.ID(), Payload: payload})
+	go n.readLoop(p)
+	go n.pingLoop(p)
+}
+
+// pingLoop 已认证连接定期 ping 保活（读空闲超时内有流量）；
+// 未认证连接由握手超时断开，不发 ping。
+func (n *Node) pingLoop(p *peerConn) {
+	interval := n.cfg.ReadTimeout / 3
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-n.done:
+			return
+		case <-ticker.C:
+			n.mu.Lock()
+			_, alive := n.peers[p]
+			authed := p.authed
+			n.mu.Unlock()
+			if !alive {
+				return
+			}
+			if authed {
+				p.send(&msgEnvelope{Type: "ping", From: n.ID()})
+			}
+		}
+	}
+}
+
+// sendHello 回应对方 challenge：带混合公钥并对 challenge 双签
+func (n *Node) sendHello(p *peerConn, nonce string) {
+	n.mu.Lock()
 	height, lastHash := n.state.Height, n.state.LastHash
 	n.mu.Unlock()
-	hello, _ := json.Marshal(helloMsg{NodeID: n.ID(), Listen: n.cfg.Listen, Height: height, LastHash: lastHash})
-	p.send(&msgEnvelope{Type: "hello", From: n.ID(), Payload: hello})
-	go n.readLoop(p)
+	h := helloMsg{
+		NodeID: n.ID(), Listen: n.cfg.Listen, Height: height, LastHash: lastHash,
+		ChainID: n.cfg.Genesis.ChainID, PubKeyHex: n.cfg.Key.PubKeyHex, MLDSAPubKeyHex: n.cfg.Key.MLDSAPubHex,
+	}
+	edSig, mlSig, err := n.cfg.Key.SignHybrid(helloSignBytes(n.cfg.Genesis.ChainID, nonce, &h))
+	if err != nil {
+		n.logger.Printf("hello 双签失败: %v", err)
+		return
+	}
+	h.SigHex, h.MLDSASigHex = edSig, mlSig
+	payload, _ := json.Marshal(h)
+	p.send(&msgEnvelope{Type: "hello", From: n.ID(), Payload: payload})
+}
+
+// readLineLimited 读一行并限制大小：超过上限返回错误（调用方断开连接），
+// 防单条超大消息吃爆内存。
+func readLineLimited(reader *bufio.Reader, maxBytes int) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		line = append(line, chunk...)
+		if len(line) > maxBytes {
+			return nil, fmt.Errorf("p2p message exceeds %d bytes", maxBytes)
+		}
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		return line, err
+	}
 }
 
 func (n *Node) readLoop(p *peerConn) {
@@ -297,20 +476,35 @@ func (n *Node) readLoop(p *peerConn) {
 		n.mu.Unlock()
 		p.conn.Close()
 	}()
-	reader := bufio.NewReaderSize(p.conn, 64*1024)
+	bufSize := 64 * 1024
+	if n.cfg.MaxMessageBytes < bufSize {
+		bufSize = n.cfg.MaxMessageBytes + 1 // 让超限在读满上限时立即触发，而非等换行
+	}
+	reader := bufio.NewReaderSize(p.conn, bufSize)
+	// 握手阶段用短超时：迟迟不认证的连接直接断开（防慢速占用）
+	p.conn.SetReadDeadline(time.Now().Add(n.cfg.HandshakeTimeout))
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := readLineLimited(reader, n.cfg.MaxMessageBytes)
 		if len(line) > 0 {
 			var env msgEnvelope
 			if json.Unmarshal(line, &env) == nil {
-				n.handleMsg(p, &env)
+				if !n.handleMsg(p, &env) {
+					return // 认证失败等原因主动断开
+				}
 			}
+			// 每收到一条消息刷新读超时：未认证用握手超时，已认证用空闲超时
+			timeout := n.cfg.HandshakeTimeout
+			if p.authed {
+				timeout = n.cfg.ReadTimeout
+			}
+			p.conn.SetReadDeadline(time.Now().Add(timeout))
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
 				select {
 				case <-n.done:
 				default:
+					n.logger.Printf("断开连接 %s id=%s: %v", p.conn.RemoteAddr(), p.id, err)
 				}
 			}
 			return
@@ -322,13 +516,17 @@ func (n *Node) broadcast(env *msgEnvelope, except *peerConn) {
 	n.mu.Lock()
 	peers := make([]*peerConn, 0, len(n.peers))
 	for p := range n.peers {
-		if p != except {
+		if p != except && p.authed {
 			peers = append(peers, p)
 		}
 	}
 	n.mu.Unlock()
+	// 转发时把 From 改为本节点：接收方校验 From 必须等于已认证的对端身份，
+	// 原始发送者信息在 payload 的签名里（投票/提议/交易均自带双签）。
+	relay := *env
+	relay.From = n.ID()
 	for _, p := range peers {
-		p.send(env)
+		p.send(&relay)
 	}
 }
 
@@ -346,36 +544,79 @@ func (n *Node) gossipOnce(key string, env *msgEnvelope, except *peerConn) {
 	n.broadcast(env, except)
 }
 
-func (n *Node) handleMsg(p *peerConn, env *msgEnvelope) {
-	switch env.Type {
-	case "hello":
-		var h helloMsg
-		if json.Unmarshal(env.Payload, &h) != nil {
-			return
+// sendSyncBlocks 分批发送同步区块（每批最多 50 块），避免单条消息超上限
+func (n *Node) sendSyncBlocks(p *peerConn, blocks []*CommittedBlock) {
+	for i := 0; i < len(blocks); i += 50 {
+		end := i + 50
+		if end > len(blocks) {
+			end = len(blocks)
 		}
-		p.id = h.NodeID
-		n.mu.Lock()
-		myHeight := n.state.Height
-		var toSend []*CommittedBlock
-		if myHeight > h.Height {
-			for _, cb := range n.blocks {
-				if cb.Block.Height > h.Height && len(toSend) < 500 {
-					toSend = append(toSend, cb)
+		resp, _ := json.Marshal(syncResponse{Blocks: blocks[i:end]})
+		p.send(&msgEnvelope{Type: "sync_response", From: n.ID(), Payload: resp})
+	}
+}
+
+// handleMsg 处理一条 P2P 消息，返回 false 表示应断开连接。
+// 未认证连接只接受 challenge/hello；认证后 env.From 必须与认证身份一致。
+func (n *Node) handleMsg(p *peerConn, env *msgEnvelope) bool {
+	if !p.authed {
+		switch env.Type {
+		case "challenge":
+			var c challengeMsg
+			if json.Unmarshal(env.Payload, &c) != nil || c.Nonce == "" {
+				return false
+			}
+			n.sendHello(p, c.Nonce)
+			return true
+		case "hello":
+			var h helloMsg
+			if json.Unmarshal(env.Payload, &h) != nil {
+				return false
+			}
+			if err := verifyHello(n.cfg.Genesis.ChainID, p.challenge, &h); err != nil {
+				n.logger.Printf("拒绝未认证节点 %s: %v", p.conn.RemoteAddr(), err)
+				return false
+			}
+			if h.NodeID == n.ID() {
+				return false // 连到自己
+			}
+			p.id = h.NodeID
+			p.authed = true
+			n.logger.Printf("节点认证通过 id=%s from=%s height=%d", h.NodeID, p.conn.RemoteAddr(), h.Height)
+			n.mu.Lock()
+			myHeight := n.state.Height
+			var toSend []*CommittedBlock
+			if myHeight > h.Height {
+				for _, cb := range n.blocks {
+					if cb.Block.Height > h.Height && len(toSend) < 500 {
+						toSend = append(toSend, cb)
+					}
 				}
 			}
+			n.mu.Unlock()
+			if h.Height > myHeight {
+				req, _ := json.Marshal(syncRequest{FromHeight: myHeight + 1})
+				p.send(&msgEnvelope{Type: "sync_request", From: n.ID(), Payload: req})
+			} else if len(toSend) > 0 {
+				n.sendSyncBlocks(p, toSend)
+			}
+			return true
+		default:
+			return false // 未认证就发业务消息，直接断开
 		}
-		n.mu.Unlock()
-		if h.Height > myHeight {
-			req, _ := json.Marshal(syncRequest{FromHeight: myHeight + 1})
-			p.send(&msgEnvelope{Type: "sync_request", From: n.ID(), Payload: req})
-		} else if len(toSend) > 0 {
-			resp, _ := json.Marshal(syncResponse{Blocks: toSend})
-			p.send(&msgEnvelope{Type: "sync_response", From: n.ID(), Payload: resp})
-		}
+	}
+	if env.From != p.id {
+		return false // 冒用他人身份发消息
+	}
+	switch env.Type {
+	case "ping":
+		// 保活，无需回应
+	case "challenge", "hello":
+		// 已认证后重复握手消息忽略
 	case "sync_request":
 		var req syncRequest
 		if json.Unmarshal(env.Payload, &req) != nil {
-			return
+			return true
 		}
 		n.mu.Lock()
 		var toSend []*CommittedBlock
@@ -386,13 +627,12 @@ func (n *Node) handleMsg(p *peerConn, env *msgEnvelope) {
 		}
 		n.mu.Unlock()
 		if len(toSend) > 0 {
-			resp, _ := json.Marshal(syncResponse{Blocks: toSend})
-			p.send(&msgEnvelope{Type: "sync_response", From: n.ID(), Payload: resp})
+			n.sendSyncBlocks(p, toSend)
 		}
 	case "sync_response":
 		var resp syncResponse
 		if json.Unmarshal(env.Payload, &resp) != nil {
-			return
+			return true
 		}
 		for _, cb := range resp.Blocks {
 			n.tryCommit(cb, p)
@@ -400,32 +640,33 @@ func (n *Node) handleMsg(p *peerConn, env *msgEnvelope) {
 	case "proposal":
 		var b Block
 		if json.Unmarshal(env.Payload, &b) != nil {
-			return
+			return true
 		}
 		n.gossipOnce("proposal:"+b.Hash, env, p)
 		n.onProposal(&b, p)
 	case "vote":
 		var v Vote
 		if json.Unmarshal(env.Payload, &v) != nil {
-			return
+			return true
 		}
 		n.gossipOnce("vote:"+v.BlockHash+":"+v.Voter, env, p)
 		n.onVote(&v)
 	case "commit":
 		var cb CommittedBlock
 		if json.Unmarshal(env.Payload, &cb) != nil {
-			return
+			return true
 		}
 		n.gossipOnce("commit:"+cb.Block.Hash, env, p)
 		n.tryCommit(&cb, p)
 	case "tx":
 		var tx Tx
 		if json.Unmarshal(env.Payload, &tx) != nil {
-			return
+			return true
 		}
 		n.gossipOnce("tx:"+tx.ID(), env, p)
 		n.addToMempool(&tx)
 	}
+	return true
 }
 
 // ---------- 共识 ----------
@@ -876,6 +1117,19 @@ func (n *Node) addToMempool(tx *Tx) error {
 	case TxTransfer, TxStake, TxDelegate:
 		need += tx.AmountUMK
 	}
+	if tx.Kind() == TxRedelegate {
+		del := n.state.Delegations[tx.SrcValidator][tx.From]
+		if del == nil || del.AmountUMK < tx.AmountUMK {
+			return errors.New("insufficient delegated amount at source validator to redelegate")
+		}
+		if end := n.state.RedelegationLocks[tx.From][tx.SrcValidator]; end > n.state.Height+1 {
+			return fmt.Errorf("redelegation cooldown: locked until height %d", end)
+		}
+		st, ok := n.state.Stakes[tx.To]
+		if !ok || st.AmountUMK < types.ValidatorMinStakeUMK || st.Unbonding || n.state.Tombstoned[tx.To] {
+			return errors.New("destination validator not eligible for redelegation")
+		}
+	}
 	// claim/unstake/unjail/set_commission 手续费可从可领取收益扣
 	available := n.state.Balances[tx.From]
 	switch tx.Kind() {
@@ -941,5 +1195,79 @@ func (n *Node) SubmitTx(tx *Tx) error {
 	n.gossipOnce("tx:"+tx.ID(), &msgEnvelope{Type: "tx", From: n.ID(), Payload: payload}, nil)
 	n.logger.Printf("收到交易 %s type=%s from=%s to=%s amount=%d umk fee=%d umk nonce=%d",
 		tx.ID()[:12], tx.Kind(), tx.From, tx.To, tx.AmountUMK, tx.FeeUMK, tx.Nonce)
+	return nil
+}
+
+// SendVoteToPeer 测试工具用：与目标节点完成双签握手认证后发送一笔投票。
+// （旧版 send-vote 直发投票会被未认证连接拦截，故走正式握手。）
+func SendVoteToPeer(key *KeyFile, chainID, peer string, v *Vote) error {
+	conn, err := net.DialTimeout("tcp", peer, 3*time.Second)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	reader := bufio.NewReaderSize(conn, 64*1024)
+	send := func(env *msgEnvelope) error {
+		b, err := json.Marshal(env)
+		if err != nil {
+			return err
+		}
+		_, err = conn.Write(append(b, '\n'))
+		return err
+	}
+	// 先发自己的 challenge，等对方 hello（同时对方也会发 challenge 过来）
+	nonceBytes := make([]byte, 16)
+	if _, err := rand.Read(nonceBytes); err != nil {
+		return err
+	}
+	nonce := hex.EncodeToString(nonceBytes)
+	payload, _ := json.Marshal(challengeMsg{Nonce: nonce})
+	if err := send(&msgEnvelope{Type: "challenge", From: key.Address, Payload: payload}); err != nil {
+		return err
+	}
+	authed := false
+	for !authed {
+		line, err := readLineLimited(reader, 16<<20)
+		if err != nil {
+			return fmt.Errorf("handshake read: %w", err)
+		}
+		var env msgEnvelope
+		if json.Unmarshal(line, &env) != nil {
+			continue
+		}
+		switch env.Type {
+		case "challenge":
+			var c challengeMsg
+			if json.Unmarshal(env.Payload, &c) != nil {
+				return errors.New("bad challenge from peer")
+			}
+			h := helloMsg{NodeID: key.Address, ChainID: chainID,
+				PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex}
+			edSig, mlSig, err := key.SignHybrid(helloSignBytes(chainID, c.Nonce, &h))
+			if err != nil {
+				return err
+			}
+			h.SigHex, h.MLDSASigHex = edSig, mlSig
+			hp, _ := json.Marshal(h)
+			if err := send(&msgEnvelope{Type: "hello", From: key.Address, Payload: hp}); err != nil {
+				return err
+			}
+		case "hello":
+			var h helloMsg
+			if json.Unmarshal(env.Payload, &h) != nil {
+				return errors.New("bad hello from peer")
+			}
+			if err := verifyHello(chainID, nonce, &h); err != nil {
+				return err
+			}
+			authed = true
+		}
+	}
+	vp, _ := json.Marshal(v)
+	if err := send(&msgEnvelope{Type: "vote", From: key.Address, Payload: vp}); err != nil {
+		return err
+	}
+	time.Sleep(300 * time.Millisecond) // 等对端处理完再断开
 	return nil
 }

@@ -161,6 +161,9 @@
       <button id="undelegateBtn" class="danger">取消委托（解绑）</button>
       <button id="claimBtn">领取全部收益</button>
     </div>
+    <label>转委托到（从上面选中的验证者转出，不经解绑期；转入后冷却 7 天内不能再从目标转出）</label>
+    <select id="redelValidator" style="width:100%;padding:10px;border-radius:8px"></select>
+    <div class="row" style="margin-top:8px"><button id="redelegateBtn" class="ghost">转委托（金额用上面填的）</button></div>
     <div class="hint" id="delInfo"></div>
     <div id="delResult" class="hint" style="font-size:13px"></div>
     <label>我是验证者：调整佣金 %（0-50，延迟生效）</label>
@@ -381,6 +384,13 @@ const MKCrypto = (() => {
     return { chain_id: chainId, type: 'undelegate', from: kp.address, to: validator, amount_umk: amountUMK,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
+  async function signRedelegateTx(kp, srcValidator, dstValidator, amountUMK, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const msg = `${chainId}|v2|redelegate|${kp.address}|${srcValidator}|${dstValidator}|${amountUMK}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { chain_id: chainId, type: 'redelegate', from: kp.address, src_validator: srcValidator, to: dstValidator,
+      amount_umk: amountUMK, fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
   async function signClaimTx(kp, validator, feeUMK, nonce, chainId) {
     chainId = chainId || 'mapk-testnet-1';
     const msg = `${chainId}|v2|claim|${kp.address}|${validator || ''}|${feeUMK}|${nonce}`;
@@ -396,7 +406,7 @@ const MKCrypto = (() => {
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
   return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx,
-    signDelegateTx, signUndelegateTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
+    signDelegateTx, signUndelegateTx, signRedelegateTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 </script>
@@ -665,6 +675,12 @@ async function refreshValidators() {
       ' · 总权重 ' + v.total_weight_mk + ' MK · 委托 ' + v.delegated_total_mk +
       ' MK（' + v.delegator_count + '人）· 佣金 ' + (v.commission_bps / 100) + '% · ' + v.status + '</option>').join('');
     if (cur && all.some(v => v.address === cur)) sel.value = cur;
+    const sel2 = document.getElementById('redelValidator');
+    if (sel2) {
+      const cur2 = sel2.value;
+      sel2.innerHTML = sel.innerHTML;
+      if (cur2 && all.some(v => v.address === cur2)) sel2.value = cur2;
+    }
     updateEstimate(status);
   } catch (e) { /* 未连接时静默 */ }
 }
@@ -690,18 +706,25 @@ async function delAction(kind) {
   let amountUMK = 0, feeUMK;
   try {
     feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
-    if (kind === 'delegate' || kind === 'undelegate')
+    if (kind === 'delegate' || kind === 'undelegate' || kind === 'redelegate')
       amountUMK = parseMK(document.getElementById('delAmount').value);
   } catch (e) { showErr(e.message); return; }
   if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
   if (kind === 'delegate' && amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
   if (kind === 'undelegate' && amountUMK <= 0) { showErr('取消委托金额必须大于 0'); return; }
+  const dstValidator = document.getElementById('redelValidator').value;
+  if (kind === 'redelegate') {
+    if (amountUMK < 1000000) { showErr('转委托最低 1 MK（全额转走请用 CLI）'); return; }
+    if (!dstValidator || dstValidator === validator) { showErr('转委托目标不能与源验证者相同'); return; }
+    if (!confirm('确认转委托？不经解绑期立即生效；转入后冷却期（默认 7 天）内不能再从目标验证者转出。')) return;
+  }
   if (kind === 'undelegate' && !confirm('确认取消委托？进入解绑期（默认 7 天）无收益，期满回到可用余额。')) return;
   try {
     const acct = await api('/account?address=' + encodeURIComponent(kp.address));
     let tx;
     if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
     else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else if (kind === 'redelegate') tx = await MKCrypto.signRedelegateTx(kp, validator, dstValidator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
     else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, document.getElementById('delResult'));
     refreshValidators();
@@ -709,6 +732,7 @@ async function delAction(kind) {
 }
 document.getElementById('delegateBtn').addEventListener('click', () => delAction('delegate'));
 document.getElementById('undelegateBtn').addEventListener('click', () => delAction('undelegate'));
+document.getElementById('redelegateBtn').addEventListener('click', () => delAction('redelegate'));
 document.getElementById('claimBtn').addEventListener('click', () => delAction('claim'));
 document.getElementById('commissionBtn').addEventListener('click', async () => {
   if (!kp) { showErr('先创建或导入钱包'); return; }

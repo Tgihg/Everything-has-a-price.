@@ -11,6 +11,7 @@
 //	mapkd unstake --key val5.json --node http://127.0.0.1:27656
 //	mapkd delegate --key alice.json --validator mapk1... --amount-mk 1000 --node ...  委托（最低1 MK）
 //	mapkd undelegate --key alice.json --validator mapk1... --amount-mk 1000 --node ... 取消委托（解绑期）
+//	mapkd redelegate --key alice.json --from-validator mapk1... --to-validator mapk1... --amount-mk 1000 --node ... 转委托（不经解绑，冷却7天）
 //	mapkd claim --key alice.json [--validator mapk1...] --node ...   领取收益（不填验证者=全部）
 //	mapkd set-commission --key val1.json --commission-pct 10 --node ...  调整佣金（0-50%，延迟生效）
 //	mapkd unjail --key val5.json --node http://127.0.0.1:27656        监禁期满申请回归
@@ -29,7 +30,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -66,6 +66,8 @@ func main() {
 		err = cmdDelegate(os.Args[2:])
 	case "undelegate":
 		err = cmdUndelegate(os.Args[2:])
+	case "redelegate":
+		err = cmdRedelegate(os.Args[2:])
 	case "claim":
 		err = cmdClaim(os.Args[2:])
 	case "set-commission":
@@ -95,7 +97,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|delegate|undelegate|claim|set-commission|unjail|evidence|send-vote|status|balance|run|init> [参数]")
+	fmt.Println("用法: mapkd <init-testnet|keygen|node|send|stake|unstake|delegate|undelegate|redelegate|claim|set-commission|unjail|evidence|send-vote|status|balance|run|init> [参数]")
 	fmt.Println("详见 README.md")
 }
 
@@ -115,6 +117,7 @@ func cmdInitTestnet(args []string) error {
 	defaultCommissionBps := fs.Int64("default-commission-bps", 0, "验证者默认佣金基点（0=默认1000=10%）")
 	maxCommissionBps := fs.Int64("max-commission-bps", 0, "佣金上限基点（0=默认5000=50%）")
 	commissionDelay := fs.Int64("commission-delay-blocks", 0, "佣金变更延迟生效块数（0=默认100；测试可用小值）")
+	redelegateCooldown := fs.Int64("redelegate-cooldown-blocks", 0, "转委托冷却期块数（0=默认302400=7天；测试可用小值）")
 	fs.Parse(args)
 	var minDelegationUMK int64
 	if *minDelegationMK != "" {
@@ -145,6 +148,7 @@ func cmdInitTestnet(args []string) error {
 		DefaultCommissionBps:     *defaultCommissionBps,
 		MaxCommissionBps:         *maxCommissionBps,
 		CommissionDelayBlocks:    *commissionDelay,
+		RedelegateCooldownBlocks: *redelegateCooldown,
 	}
 	for i := 1; i <= *nVal; i++ {
 		name := fmt.Sprintf("val%d", i)
@@ -540,6 +544,44 @@ func cmdUndelegate(args []string) error {
 	return submitTx(*nodeURL, tx)
 }
 
+func cmdRedelegate(args []string) error {
+	fs := flag.NewFlagSet("redelegate", flag.ExitOnError)
+	keyPath := fs.String("key", "", "委托人密钥文件")
+	fromValidator := fs.String("from-validator", "", "源验证者地址（当前委托所在）")
+	toValidator := fs.String("to-validator", "", "目标验证者地址")
+	amountMK := fs.String("amount-mk", "", "转委托金额（MK，最低 1，全额转走可例外）")
+	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
+	fs.Parse(args)
+	if *keyPath == "" || *fromValidator == "" || *toValidator == "" || *amountMK == "" {
+		return fmt.Errorf("--key, --from-validator, --to-validator, --amount-mk required")
+	}
+	key, err := node.LoadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	amount, err := parseMK(*amountMK)
+	if err != nil {
+		return err
+	}
+	fee, err := parseMK(*feeMK)
+	if err != nil {
+		return err
+	}
+	nonce, err := fetchNonce(*nodeURL, key.Address)
+	if err != nil {
+		return err
+	}
+	tx, err := signForNode(*nodeURL, key, node.NewRedelegateTx(key, *fromValidator, *toValidator, amount, fee, nonce))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("转委托交易已提交 tx_id=%s from=%s src=%s dst=%s amount=%s MK fee=%s MK nonce=%d\n",
+		tx.ID(), tx.From, tx.SrcValidator, tx.To, *amountMK, *feeMK, tx.Nonce)
+	fmt.Println("提示: 不经解绑期立即生效；转入后冷却期（默认7天）内不得再从目标验证者转出；源验证者处已累积收益保留可 claim")
+	return submitTx(*nodeURL, tx)
+}
+
 func cmdClaim(args []string) error {
 	fs := flag.NewFlagSet("claim", flag.ExitOnError)
 	keyPath := fs.String("key", "", "领取人密钥文件")
@@ -714,18 +756,10 @@ func cmdSendVote(args []string) error {
 		return err
 	}
 	v.SigHex, v.MLDSASigHex = edSig, mlSig
-	payload, _ := json.Marshal(v)
-	env, _ := json.Marshal(map[string]any{"type": "vote", "from": key.Address, "payload": json.RawMessage(payload)})
-	conn, err := net.DialTimeout("tcp", *peer, 3*time.Second)
-	if err != nil {
+	if err := node.SendVoteToPeer(key, *chainID, *peer, v); err != nil {
 		return err
 	}
-	defer conn.Close()
-	if _, err := conn.Write(append(env, '\n')); err != nil {
-		return err
-	}
-	fmt.Printf("投票已发送 voter=%s height=%d hash=%s -> %s\n", key.Address, *height, *hash, *peer)
-	time.Sleep(300 * time.Millisecond) // 等对端处理完再断开
+	fmt.Printf("投票已发送（已完成节点双签握手）voter=%s height=%d hash=%s -> %s\n", key.Address, *height, *hash, *peer)
 	return nil
 }
 
