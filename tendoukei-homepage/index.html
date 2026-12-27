@@ -409,6 +409,42 @@
     .work-card:hover,.contact-card:hover{transform:translateY(-4px);border-color:rgba(240,217,160,.65);transition:.25s}
     footer{border-top:1px solid rgba(216,179,106,.35)}
     @media (prefers-reduced-motion:reduce){.halo{animation:none}}
+
+    /* ===== 亮色主题：蔚蓝档案天空蓝 × 五游戏元素 × 金融 ===== */
+    :root{--bg:#eaf5ff;--panel:rgba(255,255,255,.92);--text:#1d3557;--strong:#0b2a4a;--muted:#4a6a8f;--muted-2:#7b97b5;
+      --cyan:#0ea5e9;--blue:#1287d8;--yellow:#f5b301;--pink:#f06292;--purple:#7c6cf0;--green:#0ca678;
+      --line:rgba(18,135,216,.20);--line-strong:rgba(18,135,216,.55);--shadow:0 16px 40px rgba(18,80,140,.14)}
+    body{color:var(--text);background:
+      radial-gradient(900px 480px at 8% -4%,rgba(125,211,252,.55),transparent 62%),
+      radial-gradient(760px 440px at 94% 0%,rgba(255,182,213,.38),transparent 60%),
+      radial-gradient(820px 560px at 50% 112%,rgba(253,224,171,.45),transparent 62%),
+      linear-gradient(180deg,#dff2ff,#f4faff 42%,#eaf5ff)}
+    body::after{opacity:.035}
+    .site-nav{background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border-bottom:1px solid rgba(216,179,106,.55);box-shadow:0 8px 28px rgba(18,80,140,.12)}
+    .brand,.nav-links a{color:var(--strong)}
+    .nav-links a:hover{background:rgba(14,165,233,.10);border-color:rgba(14,165,233,.35)}
+    .nav-links a.active{color:#3a2a00;background:linear-gradient(135deg,#ffe9a8,#e8c476)}
+    .hero-name{background:linear-gradient(94deg,#0b2a4a 8%,#1287d8 52%,#b8860b 96%);-webkit-background-clip:text;background-clip:text}
+    .hero-name span{-webkit-text-stroke:1.5px rgba(18,135,216,.75)}
+    .section-title{background:linear-gradient(90deg,#0b2a4a,#1287d8);-webkit-background-clip:text;background-clip:text}
+    .hud-panel{border:1px solid rgba(18,135,216,.28);background:linear-gradient(165deg,rgba(255,255,255,.97),rgba(240,248,255,.94) 60%,rgba(255,250,238,.95));
+      box-shadow:0 14px 34px rgba(18,80,140,.12),inset 0 1px 0 #fff}
+    .hud-panel::before{border-color:rgba(200,169,126,.35)}
+    .tag{color:#0b4a7a;border-color:rgba(14,165,233,.45);background:linear-gradient(135deg,rgba(125,211,252,.28),rgba(255,182,213,.20))}
+    .skill-bar{background:rgba(18,135,216,.14)}
+    .skill-fill{background:linear-gradient(90deg,#38bdf8,#1287d8 55%,#e8c476)}
+    .page-nav button{color:var(--strong);background:linear-gradient(135deg,rgba(125,211,252,.30),rgba(253,224,171,.35))}
+    .page-dots i{background:rgba(74,106,143,.30)}
+    .contact-label{color:#1287d8}
+    footer{color:var(--muted)}
+    /* 金融元素：行情条 + K线装饰 */
+    .ticker{display:flex;gap:0;overflow-x:auto;scrollbar-width:none;background:linear-gradient(90deg,#0b2a4a,#0e4d7a 55%,#0b2a4a);color:#eaf5ff;font-family:var(--font-mono);font-size:.8rem}
+    .ticker::-webkit-scrollbar{display:none}
+    .ticker span{padding:8px 18px;white-space:nowrap;border-right:1px solid rgba(255,255,255,.14)}
+    .ticker b{color:#ffd84d}.ticker .up{color:#4ade80}.ticker .dn{color:#fb7185}
+    .kline{display:block;width:100%;height:54px;margin-top:14px;opacity:.9}
+    .dialogue-box,.response-note{color:var(--text);background:rgba(14,165,233,.08)}
+    .btn-primary{color:#fff;background:linear-gradient(135deg,#38bdf8,#1287d8)}
   </style>
 </head>
 
@@ -440,6 +476,9 @@
     </div>
   </header>
 
+  <div class="ticker" aria-label="关注标的">
+    <span><b>关注标的</b></span><span>ETH</span><span>BTC</span><span>USDT</span><span>USDC</span><span>wSPYx</span><span>wGOOGLx</span><span>xBETH</span><span>资产结构快照 2026-12-11</span><span class="up">低波动资产约 45%</span><span>个人学习记录 · 不构成投资建议</span>
+  </div>
   <main id="top">
     <section class="hero"><div class="halo" aria-hidden="true"></div>
       <div class="container">
@@ -570,7 +609,7 @@
 
     <section class="section" id="portfolio" style="padding-top:0"><div class="container">
         <div class="hud-panel content-panel reveal" style="margin-top:22px">
-          <h3 class="panel-title">资产结构快照 / PORTFOLIO MIX</h3>
+          <h3 class="panel-title">资产结构快照 / PORTFOLIO MIX</h3><svg class="kline" viewBox="0 0 600 54" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,44 60,38 120,42 180,30 240,34 300,22 360,27 420,16 480,20 540,10 600,14" fill="none" stroke="#1287d8" stroke-width="2.5"/><polyline points="0,48 60,44 120,46 180,38 240,40 300,32 360,34 420,26 480,28 540,20 600,22" fill="none" stroke="#e8c476" stroke-width="2" stroke-dasharray="5 4"/></svg>
           <p class="section-desc" style="margin-bottom:18px">2026-12-11 盘点口径，只公开占比约数，不公开金额与账户。现金类 + 基金理财约 45% 为低波动资产，波动主要来自加密与代币化股票。个人学习记录，不构成投资建议。</p>
           <div style="display:grid;gap:12px">
             <div><div style="display:flex;justify-content:space-between;font-size:.88rem"><span>其余加密与 DeFi</span><strong>约 30.2%</strong></div><div class="skill-bar"><span class="skill-fill" style="width:30.2%"></span></div></div>
