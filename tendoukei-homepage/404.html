@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>刘德华的个人主页 · 夏莱风格个人档案</title>
+  <meta name="description" content="刘德华的个人主页：长篇网文、AI 漫剧与短视频、蔚蓝档案角色与机制研究。夏莱风格个人档案，关注爱丽丝、凯伊与日奈。" />
+  <meta name="theme-color" content="#050b18" />
+  <link rel="canonical" href="https://tendoukei.top/" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23050b18'/%3E%3Cpath d='M32 8 52 32 32 56 12 32Z' fill='none' stroke='%23ffd84d' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='9' fill='none' stroke='%2335d8ff' stroke-width='4'/%3E%3C/svg%3E" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="tendoukei.top" />
+  <meta property="og:title" content="刘德华的个人主页 · 夏莱风格个人档案" />
+  <meta property="og:description" content="长篇网文、AI 漫剧、蔚蓝档案研究——不堆空头头衔，只展示真正在推进的作品与能力。" />
+  <meta property="og:url" content="https://tendoukei.top/" />
+  <meta name="twitter:card" content="summary" />
+
+
+
+  <style>
+    /* =========================================================
+       CSS 变量区：夏莱终端 / 战术蓝 / 警示黄 / 学生代表色
+       ========================================================= */
+    :root {
+      --bg: #050b18;
+      --panel: rgba(11, 29, 56, 0.88);
+      --text: #eaf4ff;
+      --strong: #ffffff;
+      --muted: #9db4d0;
+      --muted-2: #6f87a6;
+      --cyan: #35d8ff;
+      --blue: #2f7dff;
+      --yellow: #ffd84d;
+      --pink: #ff5fb7;
+      --purple: #9b87ff;
+      --green: #55e6a8;
+      --line: rgba(126, 190, 255, 0.18);
+      --line-strong: rgba(53, 216, 255, 0.58);
+      --yellow-line: rgba(255, 216, 77, 0.55);
+      --shadow: 0 20px 52px rgba(0, 0, 0, 0.38);
+      --cyan-glow: 0 0 28px rgba(53, 216, 255, 0.12);
+      --yellow-glow: 0 12px 30px rgba(255, 216, 77, 0.16);
+      --radius-md: 10px;
+      --font-ui: "Arial", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, "PingFang SC", "Microsoft YaHei", monospace;
+      --container: min(1140px, calc(100% - 32px));
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; background: var(--bg); }
+    body {
+      margin: 0;
+      color: var(--text);
+      font-family: var(--font-ui);
+      line-height: 1.68;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(47, 125, 255, 0.22), transparent 34%),
+        radial-gradient(circle at 88% 12%, rgba(53, 216, 255, 0.13), transparent 30%),
+        linear-gradient(180deg, #071126 0%, #050b18 48%, #071426 100%);
+      background-attachment: fixed;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    body::selection { color: #04101d; background: var(--yellow); }
+    a { color: inherit; text-decoration: none; }
+    button, input, textarea { font: inherit; }
+    :focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }
+    .container { width: var(--container); margin-inline: auto; position: relative; z-index: 2; }
+    .section { padding: clamp(54px, 8vw, 92px) 0; scroll-margin-top: 82px; }
+
+    /* 背景层 */
+    .tactical-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .blueprint-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(53, 216, 255, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(53, 216, 255, 0.07) 1px, transparent 1px);
+      background-size: 42px 42px;
+      -webkit-mask-image: radial-gradient(circle at 50% 18%, #000 0%, rgba(0,0,0,.72) 42%, transparent 100%);
+      mask-image: radial-gradient(circle at 50% 18%, #000 0%, rgba(0,0,0,.72) 42%, transparent 100%);
+    }
+    .glow { position: absolute; width: 420px; aspect-ratio: 1; border-radius: 50%; filter: blur(92px); opacity: .2; }
+    .glow-blue { background: var(--blue); top: 10%; left: -170px; }
+    .glow-cyan { background: var(--cyan); right: -180px; top: 42%; opacity: .14; }
+    .glow-yellow { background: var(--yellow); left: 38%; bottom: -220px; opacity: .08; }
+    .scanlines {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .16; mix-blend-mode: screen;
+      background: repeating-linear-gradient(to bottom, rgba(255,255,255,.05) 0, rgba(255,255,255,.05) 1px, transparent 1px, transparent 4px);
+    }
+    .caution-strip { height: 8px; background: repeating-linear-gradient(-45deg, var(--yellow) 0 12px, #111827 12px 24px); opacity: .86; }
+
+    /* 导航 */
+    .site-nav { position: sticky; top: 0; z-index: 50; border-bottom: 1px solid var(--line); background: rgba(5, 11, 24, 0.82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+    .nav-inner { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--strong); font-weight: 900; white-space: nowrap; }
+    .brand-badge {
+      display: grid; place-items: center; width: 36px; height: 36px; color: #06111f; background: var(--yellow);
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      font-family: var(--font-mono); font-size: .82rem; font-weight: 1000;
+    }
+    .brand-text small { display: block; color: var(--cyan); font-family: var(--font-mono); font-size: .62rem; letter-spacing: .16em; line-height: 1; margin-bottom: 3px; }
+    .brand-text span { font-size: .92rem; }
+    .nav-links { display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); overflow-x: auto; scrollbar-width: none; }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-links a { position: relative; color: var(--muted); font-family: var(--font-mono); font-size: .78rem; font-weight: 800; white-space: nowrap; transition: color .22s ease; }
+    .nav-links a::before { content: attr(data-index); margin-right: 5px; color: var(--yellow); opacity: .72; }
+    .nav-links a::after { content: ""; position: absolute; left: 0; bottom: -9px; width: 0; height: 2px; background: linear-gradient(90deg, var(--yellow), var(--cyan)); transition: width .22s ease; }
+    .nav-links a:hover { color: var(--strong); }
+    .nav-links a:hover::after { width: 100%; }
+
+    /* 通用面板 */
+    .hud-panel {
+      position: relative; border: 1px solid var(--line); border-radius: var(--radius-md);
+      background: linear-gradient(180deg, rgba(18, 43, 79, .88), rgba(8, 22, 45, .92));
+      box-shadow: var(--shadow); transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+    }
+    .hud-panel:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: var(--shadow), var(--cyan-glow); }
+    .corner-brackets::before, .corner-brackets::after { content: ""; position: absolute; width: 18px; height: 18px; pointer-events: none; }
+    .corner-brackets::before { left: -1px; top: -1px; border-left: 2px solid var(--yellow); border-top: 2px solid var(--yellow); }
+    .corner-brackets::after { right: -1px; bottom: -1px; border-right: 2px solid var(--cyan); border-bottom: 2px solid var(--cyan); }
+    .section-head { margin-bottom: clamp(26px, 4vw, 42px); padding-left: 18px; border-left: 4px solid var(--yellow); }
+    .section-kicker { margin: 0 0 8px; color: var(--cyan); font-family: var(--font-mono); font-size: .78rem; font-weight: 900; letter-spacing: .14em; }
+    .section-title { margin: 0 0 10px; color: var(--strong); font-size: clamp(1.55rem, 3.5vw, 2.35rem); line-height: 1.18; letter-spacing: -.03em; font-weight: 1000; }
+    .section-desc { max-width: 76ch; margin: 0; color: var(--muted); font-size: .93rem; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px 21px;
+      border: 1px solid transparent; cursor: pointer; font-weight: 1000; font-size: .9rem;
+      clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
+      transition: transform .22s ease, filter .22s ease, background .22s ease;
+    }
+    .btn:hover { transform: translateY(-2px); filter: brightness(1.06); }
+    .btn-primary { color: #07111f; background: linear-gradient(135deg, var(--yellow), #ffb93f); box-shadow: var(--yellow-glow); }
+    .btn-secondary { color: var(--cyan); border-color: rgba(53, 216, 255, .42); background: rgba(53, 216, 255, .08); }
+
+    /* Hero */
+    .hero { padding: clamp(44px, 7vw, 82px) 0 clamp(40px, 6vw, 68px); }
+    .hero-shell { overflow: hidden; }
+    .window-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.045); font-family: var(--font-mono); font-size: .72rem; color: var(--muted); letter-spacing: .08em; }
+    .window-dots { display: inline-flex; gap: 7px; }
+    .window-dots i { width: 10px; height: 10px; border-radius: 50%; }
+    .dot-r { background: #ff6b7a; } .dot-y { background: var(--yellow); } .dot-c { background: var(--green); }
+    .hero-grid { display: grid; grid-template-columns: 1fr; gap: 30px; padding: clamp(24px, 5vw, 46px); }
+    .hero-eyebrow { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 16px; color: var(--yellow); font-family: var(--font-mono); font-size: .78rem; font-weight: 900; letter-spacing: .14em; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s ease-out infinite; }
+    .hero-name { margin: 0 0 16px; color: var(--strong); font-size: clamp(2.7rem, 9vw, 5.5rem); line-height: .98; letter-spacing: -.07em; font-weight: 1000; text-shadow: 0 12px 34px rgba(47, 125, 255, .32); }
+    .hero-name span { color: transparent; -webkit-text-stroke: 1.5px rgba(53, 216, 255, .78); }
+    .dialogue-box { margin: 0 0 20px; padding: 16px 18px 16px 20px; border: 1px solid var(--line); border-left: 4px solid var(--cyan); border-radius: 6px; background: rgba(53, 216, 255, .07); color: #d8ecff; min-height: 3.4em; font-size: clamp(.92rem, 2.3vw, 1.06rem); }
+    .typed-cursor { display: inline-block; width: 9px; height: 1.05em; margin-left: 3px; background: var(--yellow); vertical-align: -.16em; animation: blink 1.05s steps(1) infinite; }
+    .status-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+    .hud-chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: rgba(255,255,255,.04); font-size: .82rem; font-weight: 800; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 9px; margin: 24px 0 28px; }
+    .tag { padding: 7px 12px; border: 1px solid rgba(53, 216, 255, .24); border-radius: 3px; color: #cfeaff; background: linear-gradient(180deg, rgba(53,216,255,.1), rgba(47,125,255,.05)); font-family: var(--font-mono); font-size: .76rem; font-weight: 800; transition: border-color .22s, color .22s, transform .22s; }
+    .tag:hover { color: var(--yellow); border-color: var(--yellow-line); transform: translateY(-2px); }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+    .id-card { padding: 18px; overflow: hidden; background: linear-gradient(155deg, rgba(21, 52, 94, .96), rgba(7, 20, 42, .98)); }
+    .id-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 8px; background: repeating-linear-gradient(-45deg, var(--yellow) 0 12px, #101827 12px 24px); }
+    .id-head { display: flex; justify-content: space-between; margin: 10px 0 16px; color: var(--cyan); font-family: var(--font-mono); font-size: .72rem; font-weight: 900; letter-spacing: .12em; }
+    .id-emblem { position: relative; display: grid; place-items: center; width: min(210px, 58vw); aspect-ratio: 1; margin: 8px auto 18px; border: 1px solid rgba(53,216,255,.32); border-radius: 24px; background: radial-gradient(circle, rgba(53,216,255,.18), transparent 62%), rgba(0,0,0,.18); }
+    .id-emblem::before, .id-emblem::after { content: ""; position: absolute; }
+    .id-emblem::before { width: 72%; height: 72%; border: 2px solid rgba(255,216,77,.7); border-radius: 22px; transform: rotate(45deg); }
+    .id-emblem::after { width: 48%; height: 48%; border: 2px solid rgba(53,216,255,.75); border-radius: 50%; }
+    .id-initial { position: relative; z-index: 2; color: var(--strong); font-family: var(--font-mono); font-size: clamp(3.4rem, 12vw, 5rem); font-weight: 1000; text-shadow: 0 0 28px rgba(53,216,255,.55); }
+    .id-rows { display: grid; gap: 9px; margin-bottom: 16px; }
+    .id-row { display: grid; grid-template-columns: 76px 1fr; gap: 10px; padding: 9px 11px; border-left: 2px solid rgba(53,216,255,.42); background: rgba(255,255,255,.045); font-size: .84rem; }
+    .id-row span { color: var(--muted-2); font-family: var(--font-mono); font-size: .72rem; font-weight: 900; }
+    .id-row strong { color: #dff4ff; text-align: right; word-break: break-word; }
+    .barcode { height: 34px; opacity: .72; background: repeating-linear-gradient(90deg, #dff6ff 0 2px, transparent 2px 5px, #dff6ff 5px 6px, transparent 6px 9px, #dff6ff 9px 12px, transparent 12px 15px); }
+    .id-footer { display: flex; justify-content: space-between; margin-top: 9px; color: var(--muted-2); font-family: var(--font-mono); font-size: .66rem; letter-spacing: .1em; }
+    .push-pins { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .push-pin { flex: 1 1 auto; text-align: center; padding: 8px 10px; border: 1px solid var(--line); color: var(--muted); background: rgba(255,255,255,.04); font-family: var(--font-mono); font-size: .74rem; font-weight: 900; }
+    .push-pin:nth-child(1) { border-top: 2px solid var(--cyan); }
+    .push-pin:nth-child(2) { border-top: 2px solid var(--pink); }
+    .push-pin:nth-child(3) { border-top: 2px solid var(--purple); }
+
+    /* 关于 */
+    .about-grid, .contact-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    .content-panel { padding: clamp(23px, 4vw, 32px); }
+    .about-prose p { margin: 0 0 16px; color: #c8d9ee; font-size: .95rem; line-height: 2; }
+    .about-prose p:last-child { margin-bottom: 0; }
+    .panel-title { display: flex; align-items: center; gap: 9px; margin: 0 0 16px; color: var(--strong); font-size: 1.05rem; font-weight: 1000; }
+    .panel-title::before { content: ""; width: 9px; height: 9px; background: var(--yellow); transform: rotate(45deg); box-shadow: 0 0 14px rgba(255,216,77,.55); }
+    .info-list { margin: 0; }
+    .info-row { display: grid; grid-template-columns: 88px 1fr; gap: 12px; padding: 13px 0; border-bottom: 1px dashed rgba(157,180,208,.22); }
+    .info-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .info-row dt { color: var(--yellow); font-family: var(--font-mono); font-size: .76rem; font-weight: 900; }
+    .info-row dd { margin: 0; color: #d3e3f6; font-size: .89rem; line-height: 1.75; }
+
+    /* 时间线 */
+    .timeline { position: relative; margin: 0; padding-left: 32px; list-style: none; }
+    .timeline::before { content: ""; position: absolute; left: 10px; top: 8px; bottom: 8px; width: 3px; background: linear-gradient(to bottom, var(--yellow), var(--cyan), var(--blue)); opacity: .7; }
+    .timeline-item { position: relative; padding: 0 0 22px 20px; }
+    .timeline-item:last-child { padding-bottom: 0; }
+    .timeline-item::before { content: ""; position: absolute; left: -29px; top: 24px; width: 15px; height: 15px; border: 3px solid var(--bg); background: var(--yellow); transform: rotate(45deg); box-shadow: 0 0 0 2px rgba(255,216,77,.45); }
+    .timeline-item:nth-child(2)::before { background: var(--cyan); box-shadow: 0 0 0 2px rgba(53,216,255,.4); }
+    .timeline-item:nth-child(3)::before { background: var(--pink); box-shadow: 0 0 0 2px rgba(255,95,183,.4); }
+    .timeline-item:nth-child(4)::before { background: var(--green); box-shadow: 0 0 0 2px rgba(85,230,168,.4); }
+    .timeline-card { padding: clamp(21px, 3vw, 27px); }
+    .timeline-time { display: inline-flex; margin: 0 0 10px; padding: 5px 10px; color: #06111f; background: var(--cyan); font-family: var(--font-mono); font-size: .73rem; font-weight: 1000; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+    .timeline-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--strong); font-size: 1.08rem; line-height: 1.5; font-weight: 1000; }
+    .role-tag { display: inline-flex; padding: 3px 9px; border: 1px solid rgba(255,216,77,.34); color: var(--yellow); background: rgba(255,216,77,.08); font-family: var(--font-mono); font-size: .71rem; font-weight: 900; }
+    .timeline-card p { margin: 0 0 9px; color: var(--muted); font-size: .9rem; line-height: 1.9; }
+    .timeline-card p:last-child { margin-bottom: 0; }
+
+    /* 技能 */
+    .skill-grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    .skill-card { padding: 23px; }
+    .skill-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 15px; }
+    .skill-name { margin: 0; color: var(--strong); font-size: 1rem; font-weight: 1000; }
+    .skill-level { flex: 0 0 auto; padding: 4px 9px; color: var(--cyan); border: 1px solid rgba(53,216,255,.28); background: rgba(53,216,255,.08); font-family: var(--font-mono); font-size: .71rem; font-weight: 900; }
+    .skill-bar { height: 10px; margin: 0 0 14px; overflow: hidden; border: 1px solid rgba(157,180,208,.16); background: rgba(0,0,0,.24); }
+    .skill-fill { width: 0; height: 100%; background: linear-gradient(90deg, var(--blue), var(--cyan), var(--yellow)); box-shadow: 0 0 16px rgba(53,216,255,.35); transition: width .85s cubic-bezier(.2,.8,.2,1); }
+    .level-high { --target-width: 84%; } .level-mid-high { --target-width: 72%; } .level-mid { --target-width: 58%; }
+    .skill-grid.in-view .skill-fill.level-high,
+    .skill-grid.in-view .skill-fill.level-mid-high,
+    .skill-grid.in-view .skill-fill.level-mid { width: var(--target-width); }
+    .skill-desc { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.85; }
+
+    /* BA 档案 */
+    .system-notice { margin: -8px 0 22px; padding: 15px 18px; border: 1px solid rgba(255,216,77,.3); border-left: 4px solid var(--yellow); background: rgba(255,216,77,.07); color: #e7dca8; font-size: .9rem; line-height: 1.85; }
+    .server-grid, .student-grid, .note-grid, .works-grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    .server-card { padding: 24px; overflow: hidden; }
+    .server-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--yellow), var(--cyan)); }
+    .server-card:nth-child(2)::before { background: linear-gradient(90deg, var(--cyan), var(--blue)); }
+    .server-card:nth-child(3)::before { background: linear-gradient(90deg, var(--pink), var(--purple)); }
+    .server-code { display: inline-flex; align-items: center; justify-content: center; min-width: 62px; height: 34px; margin-bottom: 14px; color: #06111f; background: var(--yellow); font-family: var(--font-mono); font-weight: 1000; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+    .server-card:nth-child(2) .server-code { background: var(--cyan); }
+    .server-card:nth-child(3) .server-code { background: var(--pink); color: #fff; }
+    .server-title { margin: 0 0 10px; color: var(--strong); font-size: 1.12rem; font-weight: 1000; }
+    .server-list { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .88rem; line-height: 1.9; }
+    .server-list strong { color: #dcecff; }
+    .teacher-panel { margin: 18px 0; padding: 23px; }
+    .teacher-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .teacher-stat { padding: 15px; border: 1px solid var(--line); border-top: 2px solid var(--cyan); background: rgba(0,0,0,.18); }
+    .teacher-stat span { display: block; margin-bottom: 7px; color: var(--yellow); font-family: var(--font-mono); font-size: .73rem; font-weight: 900; }
+    .teacher-stat strong { display: block; color: #e4f2ff; font-size: .9rem; line-height: 1.55; word-break: break-word; }
+    .student-card { --student-color: var(--cyan); padding: 0; overflow: hidden; }
+    .student-arisu { --student-color: var(--cyan); } .student-kei { --student-color: var(--pink); } .student-hina { --student-color: var(--purple); }
+    .student-banner { position: relative; display: flex; align-items: flex-end; justify-content: space-between; min-height: 118px; padding: 20px 22px; overflow: hidden; border-bottom: 1px solid var(--line); background: linear-gradient(135deg, rgba(53,216,255,.24), rgba(0,0,0,.12)), repeating-linear-gradient(-45deg, rgba(255,255,255,.05) 0 10px, transparent 10px 20px); }
+    .student-kei .student-banner { background: linear-gradient(135deg, rgba(255,95,183,.24), rgba(0,0,0,.12)), repeating-linear-gradient(-45deg, rgba(255,255,255,.05) 0 10px, transparent 10px 20px); }
+    .student-hina .student-banner { background: linear-gradient(135deg, rgba(155,135,255,.26), rgba(0,0,0,.12)), repeating-linear-gradient(-45deg, rgba(255,255,255,.05) 0 10px, transparent 10px 20px); }
+    .student-banner::after { content: ""; position: absolute; right: -34px; top: -42px; width: 150px; height: 150px; border: 8px solid rgba(255,255,255,.2); border-radius: 24px; transform: rotate(24deg); }
+    .student-initial { position: relative; z-index: 1; display: grid; place-items: center; width: 58px; height: 58px; color: #06111f; background: var(--student-color); font-family: var(--font-mono); font-size: 1.55rem; font-weight: 1000; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+    .student-school { position: relative; z-index: 1; max-width: 64%; color: #e8f5ff; font-family: var(--font-mono); font-size: .74rem; font-weight: 900; text-align: right; line-height: 1.6; }
+    .student-body { padding: 22px; }
+    .student-name { margin: 0 0 4px; color: var(--strong); font-size: 1.22rem; font-weight: 1000; }
+    .student-alias { margin: 0 0 13px; color: var(--student-color); font-family: var(--font-mono); font-size: .74rem; font-weight: 900; }
+    .stars { margin: 0 0 14px; color: var(--yellow); letter-spacing: 3px; text-shadow: 0 0 12px rgba(255,216,77,.35); }
+    .meta-chips, .tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 15px; }
+    .meta-chip, .mini-tag { padding: 4px 9px; border: 1px solid var(--line); color: #b9cde4; background: rgba(255,255,255,.04); font-family: var(--font-mono); font-size: .72rem; font-weight: 800; }
+    .student-fact { margin: 0 0 11px; color: var(--muted); font-size: .88rem; line-height: 1.88; }
+    .note-card { padding: 22px; }
+    .note-card h3 { margin: 0 0 10px; color: var(--strong); font-size: 1rem; font-weight: 1000; }
+    .note-card p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.88; }
+
+    /* 作品 */
+    .work-card { display: flex; flex-direction: column; min-height: 360px; padding: 0; overflow: hidden; }
+    .work-cover { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 104px; padding: 20px 22px; overflow: hidden; color: #06111f; }
+    .cover-pink { background: linear-gradient(135deg, var(--yellow), var(--pink)); }
+    .cover-blue { background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #fff; }
+    .cover-purple { background: linear-gradient(135deg, var(--purple), var(--pink)); color: #fff; }
+    .work-cover::after { content: ""; position: absolute; right: -30px; top: -50px; width: 150px; height: 150px; border: 12px solid rgba(255,255,255,.22); border-radius: 50%; }
+    .work-code, .work-icon { position: relative; z-index: 1; }
+    .work-code { font-family: var(--font-mono); font-size: .76rem; font-weight: 1000; letter-spacing: .12em; }
+    .work-icon { font-size: 2rem; }
+    .work-body { display: flex; flex-direction: column; flex: 1; padding: 23px; }
+    .work-meta { margin: 0 0 11px; color: var(--yellow); font-family: var(--font-mono); font-size: .75rem; font-weight: 900; }
+    .work-title { margin: 0 0 13px; color: var(--strong); font-size: 1.16rem; line-height: 1.48; font-weight: 1000; }
+    .work-desc { margin: 0 0 11px; color: var(--muted); font-size: .89rem; line-height: 1.9; }
+    .tag-row { margin-top: auto; padding-top: 17px; }
+    .card-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; color: var(--cyan); font-family: var(--font-mono); font-size: .84rem; font-weight: 1000; transition: gap .22s, color .22s; }
+    .card-link:hover { gap: 10px; color: var(--yellow); }
+
+    /* 联系 */
+    .contact-card { padding: 25px; }
+    .contact-label { margin: 0; color: var(--yellow); font-family: var(--font-mono); font-size: .78rem; font-weight: 1000; letter-spacing: .1em; }
+    .contact-value { margin: 13px 0 10px; color: var(--strong); font-size: 1.03rem; line-height: 1.55; word-break: break-all; font-weight: 1000; }
+    .contact-desc { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.85; }
+    .copy-btn { margin-top: 18px; padding: 9px 15px; color: var(--cyan); border: 1px solid rgba(53,216,255,.34); background: rgba(53,216,255,.08); cursor: pointer; font-family: var(--font-mono); font-weight: 1000; font-size: .82rem; }
+    .copy-btn.is-copied { color: #06111f; border-color: var(--green); background: var(--green); }
+    .response-note { margin-top: 22px; padding: 17px 19px; border: 1px solid rgba(53,216,255,.25); border-left: 4px solid var(--cyan); background: rgba(53,216,255,.07); color: #c8d9ee; font-size: .9rem; line-height: 1.9; }
+
+    footer { position: relative; z-index: 2; border-top: 1px solid var(--line); padding: 28px 0 42px; color: var(--muted-2); font-family: var(--font-mono); font-size: .76rem; }
+    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .28s ease, transform .28s ease; }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+    @keyframes blink { 0%,45%{opacity:1} 46%,100%{opacity:0} }
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(85,230,168,.55)} 70%{box-shadow:0 0 0 9px rgba(85,230,168,0)} 100%{box-shadow:0 0 0 0 rgba(85,230,168,0)} }
+
+    @media (min-width: 820px) {
+      .hero-grid { grid-template-columns: 1.08fr .92fr; align-items: center; }
+      .about-grid, .contact-grid { grid-template-columns: 1.12fr .88fr; align-items: start; }
+      .skill-grid, .server-grid, .note-grid { grid-template-columns: repeat(2, 1fr); }
+      .teacher-grid { grid-template-columns: repeat(4, 1fr); }
+      .works-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 1080px) {
+      .skill-grid, .student-grid { grid-template-columns: repeat(3, 1fr); }
+      .works-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .nav-inner { align-items: flex-start; flex-direction: column; padding: 12px 0 10px; gap: 9px; }
+      .nav-links { width: 100%; padding-bottom: 2px; }
+      .info-row, .id-row { grid-template-columns: 78px 1fr; }
+      .timeline { padding-left: 27px; }
+      .timeline-item { padding-left: 16px; }
+      .timeline-item::before { left: -28px; }
+      .hero-actions .btn { width: 100%; }
+      .teacher-grid { grid-template-columns: 1fr; }
+      .student-school { max-width: 58%; font-size: .68rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+      .scanlines, .blueprint-grid { display: none; }
+      .reveal { opacity: 1 !important; transform: none !important; }
+      .skill-fill { width: var(--target-width) !important; }
+    }
+
+    @media print {
+      @page { margin: 13mm; }
+      html, body { background: #fff !important; color: #111 !important; font-size: 10.3pt; }
+      .tactical-bg, .scanlines, .caution-strip, .site-nav, .hero-actions, .copy-btn, .card-link, .push-pins { display: none !important; }
+      .container { width: 100%; max-width: none; }
+      .section { padding: 14px 0 !important; }
+      .hud-panel, .id-card, .dialogue-box, .teacher-stat { background: #fff !important; border: 1px solid #aaa !important; box-shadow: none !important; break-inside: avoid; transform: none !important; }
+      .corner-brackets::before, .corner-brackets::after, .id-card::before, .server-card::before, .student-banner::after, .work-cover::after { display: none !important; }
+      .window-bar, .student-banner, .work-cover { background: #f1f1f1 !important; color: #111 !important; border-bottom: 1px solid #aaa !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .hero-name, .section-title, .timeline-title, .skill-name, .work-title, .student-name, .contact-value, .panel-title, .id-row strong { color: #111 !important; -webkit-text-fill-color: #111 !important; text-shadow: none !important; }
+      .hero-name span { -webkit-text-stroke: 0 !important; color: #111 !important; }
+      .dialogue-box, .about-prose p, .timeline-card p, .skill-desc, .work-desc, .student-fact, .note-card p, .contact-desc, .info-row dd, .server-list, .response-note, .section-desc, footer { color: #333 !important; }
+      .section-kicker, .contact-label, .work-meta, .info-row dt, .teacher-stat span, .id-row span, .student-alias { color: #6b4b00 !important; }
+      .tag, .hud-chip, .role-tag, .skill-level, .meta-chip, .mini-tag, .timeline-time, .server-code, .student-initial, .stars { color: #222 !important; background: #f3f3f3 !important; border-color: #bbb !important; text-shadow: none !important; box-shadow: none !important; }
+      .reveal { opacity: 1 !important; transform: none !important; }
+      .skill-bar { background: #e5e5e5 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .skill-fill { width: var(--target-width) !important; background: #666 !important; box-shadow: none !important; transition: none !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .timeline::before { background: #999 !important; }
+      .timeline-item::before { background: #777 !important; box-shadow: none !important; }
+      a { color: #111 !important; text-decoration: none !important; }
+      footer { border-top: 1px solid #bbb !important; padding-bottom: 0; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="tactical-bg" aria-hidden="true">
+    <div class="blueprint-grid"></div>
+    <div class="glow glow-blue"></div>
+    <div class="glow glow-cyan"></div>
+    <div class="glow glow-yellow"></div>
+  </div>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="caution-strip" aria-hidden="true"></div>
+
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-badge">BA</span>
+        <span class="brand-text"><small>SCHALE ARCHIVE</small><span>刘德华的个人档案</span></span>
+      </a>
+      <nav class="nav-links" aria-label="页面锚点导航">
+        <a href="#about" data-index="01">关于</a>
+        <a href="#experience" data-index="02">经历</a>
+        <a href="#skills" data-index="03">技能</a>
+        <a href="#archive" data-index="04">档案</a>
+        <a href="#works" data-index="05">作品</a>
+        <a href="#contact" data-index="06">联系</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hud-panel hero-shell corner-brackets reveal">
+          <div class="window-bar">
+            <span class="window-dots" aria-hidden="true"><i class="dot-r"></i><i class="dot-y"></i><i class="dot-c"></i></span>
+            <span>SCHALE TERMINAL // PERSONAL PROFILE</span>
+            <span>OFFLINE READY</span>
+          </div>
+          <div class="hero-grid">
+            <div>
+              <p class="hero-eyebrow"><span class="live-dot" aria-hidden="true"></span>SENSEI PROFILE LOADED</p>
+              <h1 class="hero-name">刘德华<br /><span>CREATOR LOG</span></h1>
+              <p class="dialogue-box"><span id="typed-text"></span><span class="typed-cursor" aria-hidden="true"></span></p>
+              <div class="status-row"><span class="hud-chip">STATUS</span><span class="hud-chip">创作进行中</span></div>
+              <div class="tag-list">
+                <span class="tag">学生创作者</span>
+                <span class="tag">长篇网文</span>
+                <span class="tag">AI 漫剧</span>
+                <span class="tag">蔚蓝档案</span>
+                <span class="tag">爱丽丝 / 凯伊 / 日奈</span>
+              </div>
+              <div class="hero-actions">
+                <a class="btn btn-primary" href="#contact">建立通讯 →</a>
+                <button class="btn btn-secondary" type="button" id="print-page">打印 / 存为 PDF</button>
+              </div>
+            </div>
+
+            <aside class="hud-panel id-card" aria-label="个人身份卡">
+              <div class="id-head"><span>SCHALE ID CARD</span><span>FAN MADE</span></div>
+              <div class="id-emblem" aria-hidden="true"><span class="id-initial">S</span></div>
+              <div class="id-rows">
+                <div class="id-row"><span>NAME</span><strong>刘德华</strong></div>
+                <div class="id-row"><span>CITY</span><strong>线上</strong></div>
+                <div class="id-row"><span>ROLE</span><strong>学生 / 创作者</strong></div>
+                <div class="id-row"><span>SERVER</span><strong>多服关注中</strong></div>
+              </div>
+              <div class="barcode" aria-hidden="true"></div>
+              <div class="id-footer"><span>ID: TENDOUKEI-001</span><span>KIVOTOS</span></div>
+              <div class="push-pins"><span class="push-pin">ARIS</span><span class="push-pin">KEI</span><span class="push-pin">HINA</span></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="about">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">01 / PROFILE</p>
+          <h2 class="section-title">先说明我是谁，以及我在认真做什么</h2>
+          <p class="section-desc">不堆空泛头衔，只写当前真实投入的方向、工具和工作方式。</p>
+        </div>
+        <div class="about-grid" data-stagger>
+          <article class="hud-panel content-panel corner-brackets about-prose reveal">
+            <p>我是 刘德华，在 线上 生活和学习，身份可以简单写成 学生创作者。白天处理课业和考试，晚上把时间分给小说、AI 图像或视频、游戏机制研究；比起宣称自己全能，我更擅长把一个模糊念头拆成设定、文案、分镜、资料表和可以继续修改的版本。</p>
+            <p>我暂时没有可以吹的商业成绩，也不想用“热爱一切”掩盖经验不足。这个页面只记录我真正在推进的事：长篇故事、AI 创作实验、角色与机制分析，以及把重复流程整理成模板。会担心写得差，也会反复改稿，但更希望先把东西完整做出来，而不是让想法一直停在收藏夹里。</p>
+          </article>
+          <aside class="hud-panel content-panel reveal">
+            <h3 class="panel-title">基础档案 / CONFIG</h3>
+            <dl class="info-list">
+              <div class="info-row"><dt>坐标</dt><dd>线上（只公开到城市级别）</dd></div>
+              <div class="info-row"><dt>身份</dt><dd>学生 / 独立创作者</dd></div>
+              <div class="info-row"><dt>方向</dt><dd>长篇网文、AI 漫剧与短视频、游戏设定研究</dd></div>
+              <div class="info-row"><dt>工具</dt><dd>写作与文档工具 / AI 图像工具 / 剪辑工具 / 文档与表格</dd></div>
+              <div class="info-row"><dt>频率</dt><dd>持续整理写作与创作进度</dd></div>
+              <div class="info-row"><dt>状态</dt><dd>长篇故事与 AI 作品持续迭代中</dd></div>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="experience">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">02 / MISSION LOG</p>
+          <h2 class="section-title">做过的事，以及留下的能力</h2>
+          <p class="section-desc">这里不写“负责相关工作”这类空话，尽量写清楚动作、结果和后续沉淀。</p>
+        </div>
+        <ol class="timeline" data-stagger>
+          <li class="timeline-item reveal"><article class="hud-panel timeline-card">
+            <p class="timeline-time">持续进行中</p>
+            <h3 class="timeline-title">长篇网文长篇故事计划创作与连载准备 <span class="role-tag">作者 / 设定整理</span></h3>
+            <p>建立世界观、角色档案、章节大纲、时间线和伏笔表，把零散灵感整理成可以长期连载的结构。</p>
+            <p>按章节复盘人物动机、信息密度和节奏，形成自己的改稿清单；当前完成 大纲与章节草稿 与 分卷结构，目标是先稳定写完，而不是只追求开篇惊艳。</p>
+          </article></li>
+          <li class="timeline-item reveal"><article class="hud-panel timeline-card">
+            <p class="timeline-time">持续进行中</p>
+            <h3 class="timeline-title">AI 人物、漫剧与短视频实验 <span class="role-tag">脚本 / 画面 / 剪辑</span></h3>
+            <p>使用 AI 图像工具、AI 视频工具 和 剪辑工具，把角色设定转成封面、分镜、短片段和连续剧情。</p>
+            <p>沉淀参考图、提示词、版本命名、素材归档和字幕流程，减少重复劳动；相比堆特效，更在意角色一致性、镜头逻辑和观众能不能看懂。</p>
+          </article></li>
+          <li class="timeline-item reveal"><article class="hud-panel timeline-card">
+            <p class="timeline-time">持续进行中</p>
+            <h3 class="timeline-title">蔚蓝档案 角色与机制深度研究 <span class="role-tag">设定分析 / 实测整理</span></h3>
+            <p>围绕 爱丽丝 / 凯伊 / 日奈 整理技能逻辑、养成路径、版本变化、实战用法和社区讨论中的分歧。</p>
+            <p>输出 角色与机制研究笔记，并练习区分官方公告、游戏内实测、玩家经验和未经证实的传闻，不把情绪判断直接写成结论。</p>
+          </article></li>
+          <li class="timeline-item reveal"><article class="hud-panel timeline-card">
+            <p class="timeline-time">持续进行中</p>
+            <h3 class="timeline-title">资料整理与协作项目 <span class="role-tag">整理 / 协作</span></h3>
+            <p>负责 资料整理、活动文案、排版与进度协调，在截止时间前对齐需求并交付 可交付的文档与清单。</p>
+            <p>这段经历让我更习惯先确认目标、受众和交付格式，再开始美化细节；也学会用清单和版本记录减少多人协作中的遗漏。</p>
+          </article></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="skills">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">03 / ABILITY DATA</p>
+          <h2 class="section-title">当前能用的能力，和仍在补的短板</h2>
+          <p class="section-desc">进度条是自我评估，不是官方认证；更重要的是每项能力背后的具体工作方法。</p>
+        </div>
+        <div class="skill-grid" id="skill-grid" data-stagger>
+          <article class="hud-panel skill-card reveal"><div class="skill-head"><h3 class="skill-name">故事结构与连载写作</h3><span class="skill-level level-high">持续练习</span></div><div class="skill-bar"><span class="skill-fill level-high"></span></div><p class="skill-desc">能维护大纲、人物动机、章节钩子和伏笔表，优先保证故事可以稳定推进。</p></article>
+          <article class="hud-panel skill-card reveal"><div class="skill-head"><h3 class="skill-name">AI 图像与角色一致性</h3><span class="skill-level level-mid-high">实验迭代</span></div><div class="skill-bar"><span class="skill-fill level-mid-high"></span></div><p class="skill-desc">会整理参考图、提示词、局部修改和版本记录，减少角色脸型、服装和姿势跑偏。</p></article>
+          <article class="hud-panel skill-card reveal"><div class="skill-head"><h3 class="skill-name">AI 漫剧 / 短视频制作</h3><span class="skill-level level-mid">继续进阶</span></div><div class="skill-bar"><span class="skill-fill level-mid"></span></div><p class="skill-desc">能完成脚本、分镜、画面生成、配音字幕和基础剪辑闭环，正在提升节奏与镜头表达。</p></article>
+          <article class="hud-panel skill-card reveal"><div class="skill-head"><h3 class="skill-name">游戏设定与机制分析</h3><span class="skill-level level-high">深度兴趣</span></div><div class="skill-bar"><span class="skill-fill level-high"></span></div><p class="skill-desc">能把技能、养成、版本变动和玩家争议拆成清楚结构，并标注信息来源与不确定之处。</p></article>
+          <article class="hud-panel skill-card reveal"><div class="skill-head"><h3 class="skill-name">文档整理与排版</h3><span class="skill-level level-mid-high">日常使用</span></div><div class="skill-bar"><span class="skill-fill level-mid-high"></span></div><p class="skill-desc">用表格、清单、目录和模板管理资料、进度与版本，让内容以后还能被自己和别人检索。</p></article>
+          <article class="hud-panel skill-card reveal"><div class="skill-head"><h3 class="skill-name">信息检索与事实核验</h3><span class="skill-level level-mid-high">持续训练</span></div><div class="skill-bar"><span class="skill-fill level-mid-high"></span></div><p class="skill-desc">优先查官方公告、原始材料和可复现实测，记录发布时间与链接，不把二手传闻当成确定结论。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="archive">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">04 / KIVOTOS ARCHIVE</p>
+          <h2 class="section-title">基沃托斯存档：三服信息与我推的学生</h2>
+          <p class="section-desc">非官方粉丝整理；卡池、活动、强度与内容呈现以各服官方公告和游戏内说明为准。</p>
+        </div>
+        <div class="system-notice reveal">SYSTEM NOTICE：日服进度最快；国际服由 NEXON 发行并划分多个地区；国服为简体中文独立版本。各服账号、活动排期、卡池顺序、翻译和部分美术表现并不完全一致。</div>
+
+        <div class="server-grid" data-stagger>
+          <article class="hud-panel server-card reveal"><span class="server-code">JP</span><h3 class="server-title">日服 / Japan</h3><ul class="server-list"><li><strong>开服时间：</strong>2021-02-04</li><li><strong>语言：</strong>日语</li><li><strong>版本特点：</strong>通常最先推出主线、活动与新学生；PC 客户端已于 2026-01-20 上线。</li><li><strong>关注内容：</strong>最新剧情、原始活动节奏、日服卡池与机制调整。</li></ul></article>
+          <article class="hud-panel server-card reveal"><span class="server-code">GL</span><h3 class="server-title">国际服 / Global</h3><ul class="server-list"><li><strong>开服时间：</strong>2021-11-09</li><li><strong>语言与地区：</strong>英语、韩语、泰语、繁体中文等，并划分不同地区账号环境。</li><li><strong>版本差距：</strong>据 2026 年 2 月公开报道，当时约落后日服 6 个月，官方希望逐步缩短到约 3 个月。</li><li><strong>注意：</strong>不同地区的好友、社团和账号数据存在限制，换区前先确认账号归属。</li></ul></article>
+          <article class="hud-panel server-card reveal"><span class="server-code">CN</span><h3 class="server-title">国服 / 简中服</h3><ul class="server-list"><li><strong>公测时间：</strong>2023-08-03</li><li><strong>语言：</strong>简体中文</li><li><strong>版本特点：</strong>进度、活动排期、翻译与内容呈现独立安排，需以国服公告为准。</li><li><strong>关注内容：</strong>本地化译名、限时活动、卡池复刻与联动信息。</li></ul></article>
+        </div>
+
+        <div class="hud-panel teacher-panel reveal">
+          <h3 class="panel-title">老师的个人存档板 / SENSEI DATA</h3>
+          <div class="teacher-grid">
+            <div class="teacher-stat"><span>SERVER</span><strong>多服关注中</strong></div>
+            <div class="teacher-stat"><span>LEVEL</span><strong>持续游玩中</strong></div>
+            <div class="teacher-stat"><span>TARGET</span><strong>爱丽丝 / 凯伊 / 日奈</strong></div>
+            <div class="teacher-stat"><span>RESOURCE</span><strong>按卡池规划中</strong></div>
+          </div>
+        </div>
+
+        <div class="student-grid" data-stagger>
+          <article class="hud-panel student-card student-arisu reveal">
+            <div class="student-banner"><span class="student-initial">A</span><span class="student-school">千年科学学园<br />游戏开发部</span></div>
+            <div class="student-body">
+              <h3 class="student-name">天童爱丽丝</h3><p class="student-alias">TENDO ARIS / AL-1S</p><p class="stars">★★★</p>
+              <div class="meta-chips"><span class="meta-chip">3月25日</span><span class="meta-chip">152cm</span><span class="meta-chip">日配 田中美海</span><span class="meta-chip">中配 四白</span></div>
+              <p class="student-fact">在废墟中被发现、年龄与来历不明的机器人少女。说话常带有 RPG 台词和游戏音效，与桃井、绿、柚子一起组成游戏开发部的日常核心。</p>
+              <p class="student-fact">个人备注：喜欢她把冒险当成游戏、认真又天真的样子。。</p>
+            </div>
+          </article>
+          <article class="hud-panel student-card student-kei reveal">
+            <div class="student-banner"><span class="student-initial">K</span><span class="student-school">千年科学学园<br />特异现象搜查部 / 游戏开发部</span></div>
+            <div class="student-body">
+              <h3 class="student-name">凯伊 / 柯伊</h3><p class="student-alias">TENDO KEI / KEY / ケイ</p><p class="stars">★★★</p>
+              <div class="meta-chips"><span class="meta-chip">3月25日</span><span class="meta-chip">152cm</span><span class="meta-chip">日配 田中美海</span><span class="meta-chip">译名差异</span></div>
+              <p class="student-fact">最初以“Key”这一客体名存在，与爱丽丝的机体和剧情使命紧密相关；“凯伊 / 柯伊”是名字被误读后逐渐成为她自己的称呼。</p>
+              <p class="student-fact">个人备注：喜欢她从“Key”慢慢成为“凯伊”的过程。。</p>
+            </div>
+          </article>
+          <article class="hud-panel student-card student-hina reveal">
+            <div class="student-banner"><span class="student-initial">H</span><span class="student-school">格黑娜学园<br />风纪委员会</span></div>
+            <div class="student-body">
+              <h3 class="student-name">空崎日奈</h3><p class="student-alias">SORASAKI HINA / 繁中译“阳奈”</p><p class="stars">★★★</p>
+              <div class="meta-chips"><span class="meta-chip">三年生 / 17岁</span><span class="meta-chip">2月19日</span><span class="meta-chip">142cm</span><span class="meta-chip">日配 广桥凉</span></div>
+              <p class="student-fact">格黑娜学园风纪委员会委员长。平时常把“麻烦”挂在嘴边，但遇到校规、战斗和责任时会迅速冷静判断并行动。</p>
+              <p class="student-fact">个人备注：喜欢她平时怕麻烦、关键时刻却无比可靠的反差。。</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="note-grid" data-stagger>
+          <article class="hud-panel note-card reveal"><h3>① 跨服规划只做参考</h3><p>千里眼能帮助预判资源安排，但活动复刻、卡池顺序、福利和版本压缩都可能调整；抽卡前再核对当前服务器公告。</p></article>
+          <article class="hud-panel note-card reveal"><h3>② 译名差异单独记录</h3><p>例如“日奈 / 阳奈”“凯伊 / 柯伊”等称呼会随服务器和汉化版本变化。整理攻略或二创时，可同时保留日文名、英文名和常用别名。</p></article>
+          <article class="hud-panel note-card reveal"><h3>③ 同人创作保持边界</h3><p>本页面不内嵌官方立绘、音频或客户端素材；做小说、AI 漫剧和短视频时可标注“非官方同人”，避免冒充官方或未经授权商用。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="works">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">05 / WORKS</p>
+          <h2 class="section-title">三个最能代表当前方向的作品入口</h2>
+          <p class="section-desc">替换作品名、平台 ID 和链接后，可以直接作为别人了解你的精选项目区。</p>
+        </div>
+        <div class="works-grid" data-stagger>
+          <article class="hud-panel work-card reveal">
+            <div class="work-cover cover-pink"><span class="work-code">NOVEL / 01</span><span class="work-icon">📖</span></div>
+            <div class="work-body"><p class="work-meta">长篇网文 · 筹备中</p><h3 class="work-title">长篇故事计划</h3><p class="work-desc">一个不靠系统面板和天降答案推进的故事：主角在陌生环境里靠观察、结盟、留证和交换利益，换取有限的生存空间。</p><p class="work-desc">重点写旅行、关系变化和选择代价；目前仍在筹备与修改阶段，正式发布后会在这里放上入口。</p><div class="tag-row"><span class="mini-tag">长篇网文</span><span class="mini-tag">群像 / 旅行</span><span class="mini-tag">创作平台</span></div><a class="card-link" href="#contact" target="_blank" rel="noopener noreferrer">联系交流 →</a></div>
+          </article>
+          <article class="hud-panel work-card reveal">
+            <div class="work-cover cover-blue"><span class="work-code">VIDEO / 02</span><span class="work-icon">▶</span></div>
+            <div class="work-body"><p class="work-meta">AI 漫剧 / 短视频 · 实验迭代中</p><h3 class="work-title">角色与故事 的影像实验</h3><p class="work-desc">把 角色与故事 做成 短篇连续片段 的连续片段，尝试用动作、构图和声音交代情绪，而不是依赖大段旁白。</p><p class="work-desc">流程覆盖脚本、分镜、生成、配音、字幕和剪辑，完整合集整理完成后会在这里放上入口。</p><div class="tag-row"><span class="mini-tag">AI 漫剧</span><span class="mini-tag">分镜</span><span class="mini-tag">短视频</span></div><a class="card-link" href="#contact" target="_blank" rel="noopener noreferrer">联系交流 →</a></div>
+          </article>
+          <article class="hud-panel work-card reveal">
+            <div class="work-cover cover-purple"><span class="work-code">ARCHIVE / 03</span><span class="work-icon">❀</span></div>
+            <div class="work-body"><p class="work-meta">蔚蓝档案考据专题 · 持续更新</p><h3 class="work-title">蔚蓝档案 · 爱丽丝 / 凯伊 / 日奈 研究笔记</h3><p class="work-desc">整理技能逻辑、养成成本、版本变化和常见误区，把分散在公告、实测和社区讨论里的信息放回同一条时间线。</p><p class="work-desc">所有结论尽量标注来源与时间，传闻和实测分开呈现；专题原文整理完成后会在这里放上入口。</p><div class="tag-row"><span class="mini-tag">游戏研究</span><span class="mini-tag">考据</span><span class="mini-tag">机制拆解</span></div><a class="card-link" href="#contact" target="_blank" rel="noopener noreferrer">联系交流 →</a></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="contact">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">06 / COMMUNICATION</p>
+          <h2 class="section-title">如果想交流、合作或催更，可以从这里找到我</h2>
+          <p class="section-desc">不建议公开手机号、学校和家庭信息；邮箱或创作平台私信已经足够处理大多数合作。</p>
+        </div>
+        <div class="contact-grid" data-stagger>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">MAIL CHANNEL</p><p class="contact-value" data-email>admin@tendoukei.top</p><p class="contact-desc">适合发合作邀请、作品文件、转载授权和较完整的需求说明。</p><button class="copy-btn" type="button" data-copy-email>复制邮箱</button></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">CREATION PLATFORM</p><p class="contact-value">整理中，敬请期待</p><p class="contact-desc">查看小说、AI 图像、漫剧、短视频或游戏分析的最新更新；正式主页整理完成后会在这里放上入口。</p><a class="card-link" href="#contact" target="_blank" rel="noopener noreferrer">建立通讯 →</a></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">UPDATE LOG</p><p class="contact-value">创作进度</p><p class="contact-desc">记录最近完成的章节、视频、专题和下一步计划；最新进度会同步更新在本页。</p><a class="card-link" href="#works" target="_blank" rel="noopener noreferrer">查看作品区 →</a></article>
+          <div class="response-note reveal">响应说明：我通常会在 看到后尽快 查看消息。若涉及合作，请直接写明主题、截止时间、需要我完成的部分和参考资料；信息越完整，我越能判断是否接得住。</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>© <span id="year">2026</span> 刘德华 · FAN-MADE NON-OFFICIAL PAGE</span>
+      <span>NO CDN / NO TRACKING / OFFLINE READY</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var yearEl = document.getElementById("year");
+      if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+      var printBtn = document.getElementById("print-page");
+      if (printBtn) printBtn.addEventListener("click", function () { window.print(); });
+
+      var typedEl = document.getElementById("typed-text");
+      var phrases = [
+        "学生创作者 · 长篇网文与 AI 创作实验者",
+        "正在学习把故事、角色和镜头完整做完。",
+        "不堆空头头衔，只展示真正在推进的作品与能力。",
+        "坐标 线上；在基沃托斯主要关注爱丽丝、凯伊和日奈。"
+      ];
+      if (typedEl) {
+        if (reduceMotion) {
+          typedEl.textContent = phrases[0];
+        } else {
+          var phraseIndex = 0, charIndex = 0, deleting = false;
+          function typeLoop() {
+            var current = phrases[phraseIndex];
+            if (!deleting) {
+              charIndex += 1;
+              typedEl.textContent = current.slice(0, charIndex);
+              if (charIndex === current.length) {
+                deleting = true;
+                window.setTimeout(typeLoop, 1700);
+                return;
+              }
+              window.setTimeout(typeLoop, 58 + Math.random() * 42);
+            } else {
+              charIndex -= 1;
+              typedEl.textContent = current.slice(0, charIndex);
+              if (charIndex === 0) {
+                deleting = false;
+                phraseIndex = (phraseIndex + 1) % phrases.length;
+                window.setTimeout(typeLoop, 360);
+                return;
+              }
+              window.setTimeout(typeLoop, 28);
+            }
+          }
+          typeLoop();
+        }
+      }
+
+      document.querySelectorAll("[data-stagger]").forEach(function (group) {
+        group.querySelectorAll(".reveal").forEach(function (item, index) {
+          item.setAttribute("data-delay", String(Math.min(index * 90, 360)));
+        });
+      });
+
+      var revealEls = document.querySelectorAll(".reveal");
+      var skillGrid = document.getElementById("skill-grid");
+      if (reduceMotion || !("IntersectionObserver" in window)) {
+        revealEls.forEach(function (el) { el.classList.add("is-visible"); });
+        if (skillGrid) skillGrid.classList.add("in-view");
+      } else {
+        var revealObserver = new IntersectionObserver(function (entries, observer) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            var el = entry.target;
+            var delay = Number(el.getAttribute("data-delay") || 0);
+            if (delay > 0) {
+              el.style.transitionDelay = delay + "ms";
+              window.setTimeout(function () { el.style.transitionDelay = ""; }, delay + 340);
+            }
+            el.classList.add("is-visible");
+            observer.unobserve(el);
+          });
+        }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
+        revealEls.forEach(function (el) { revealObserver.observe(el); });
+
+        if (skillGrid) {
+          var skillObserver = new IntersectionObserver(function (entries, observer) {
+            entries.forEach(function (entry) {
+              if (!entry.isIntersecting) return;
+              skillGrid.classList.add("in-view");
+              observer.unobserve(skillGrid);
+            });
+          }, { threshold: 0.22 });
+          skillObserver.observe(skillGrid);
+        }
+      }
+
+      var copyBtn = document.querySelector("[data-copy-email]");
+      var emailEl = document.querySelector("[data-email]");
+      if (copyBtn && emailEl) {
+        copyBtn.addEventListener("click", function () {
+          var email = emailEl.textContent.trim();
+          var originalText = copyBtn.textContent;
+          function showCopied() {
+            copyBtn.textContent = "已复制";
+            copyBtn.classList.add("is-copied");
+            window.setTimeout(function () {
+              copyBtn.textContent = originalText;
+              copyBtn.classList.remove("is-copied");
+            }, 1600);
+          }
+          function fallbackCopy() {
+            var textarea = document.createElement("textarea");
+            textarea.value = email;
+            textarea.setAttribute("readonly", "");
+            textarea.style.position = "fixed";
+            textarea.style.opacity = "0";
+            document.body.appendChild(textarea);
+            textarea.select();
+            try { document.execCommand("copy"); showCopied(); }
+            catch (error) {
+              copyBtn.textContent = "请手动复制";
+              window.setTimeout(function () { copyBtn.textContent = originalText; }, 1600);
+            }
+            document.body.removeChild(textarea);
+          }
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(email).then(showCopied).catch(fallbackCopy);
+          } else {
+            fallbackCopy();
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
