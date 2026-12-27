@@ -1,0 +1,61 @@
+MK 公链共识双 bug 修复验证记录
+日期：2026-12-27 夜（测试网实测停滞后修复）
+
+背景（实测故障）：
+- 验证者集扩到 6 人（需 5 票），4 节点在线时 round 每 4 秒递增到 150+，
+  高度停在 754；第 5 节点 w1 同步加入后 round 从 0 同速递增，永远差
+  100+ 轮，提议者轮转对不齐，链永久停滞。
+- 日志多条「检测到双签 height=755 kind=proposal」误报：跨轮次提议
+  不同区块是正常流程，旧判定（同高度不同哈希即双签、签名不绑 round）
+  会生成证据，链恢复后可能误罚诚实验证者 5%。
+
+根因：
+1. 节点每高度只投一次（首票锁死），各节点首票分散在不同轮次的
+   不同哈希上凑不齐 quorum；且无轮次追赶机制，新节点 round 永远落后。
+2. 双签判定不看 round，提议/投票签名消息（v2）只含高度+哈希。
+
+修复：
+- 投票带 round 字段；提议/投票签名消息升级 v3，绑定高度+轮次+哈希。
+  旧链已确认区块/投票的 v2 签名重放兼容验签（停在 754 的链可直接
+  重启恢复），但 v2 签名拼不出双签证据。
+- 轮次追赶：从验签通过的对端提议（结构校验含提议者轮转+混合签名，
+  哈希含 round）/投票（v3 签名绑定 round）学习最高 round 直接跳过去；
+  单次跳跃上限 100000 轮，伪造签名与超上限 round 不采纳。
+- 改投：同轮次只投一次，更高轮次新提议可改投，过时轮次迟到提议不投。
+- 轮次超时改以 roundStart 计时（原 heightStart×(round+1)，追赶跳高
+  round 后会被数值绑架/溢出）。
+- 双签证据须携带 round（指针字段区分缺失与 0），两份签名须同属该
+  轮次；无 round 旧格式证据 Verify 拒绝，进不了 mempool/区块；
+  mempool 清理时一并剔除旧格式证据。检测历史键改为 height|round|地址。
+- CLI send-vote 新增 --round；evidence 打印 round；/status 新增 round。
+
+回归测试（node/round_recovery_test.go，新增 4 个）：
+- TestRoundCatchUpFromProposalAndVote：round 落后收到合法 round=150
+  提议追赶并投票、round=151 改投；伪造签名提议/投票不采纳；
+  合法签名但超上限 round 不采纳。
+- TestDoubleSignOnlySameRound：跨轮次提议/投票不产生证据；同轮次
+  双签提议/投票产生证据；跨轮次拼凑证据与旧格式证据 Verify 拒绝；
+  同轮次证据 Verify 通过。
+- TestStallRecoverySixValidatorsFiveNodes：6 验证者集先起 4 节点
+  （round 攀升、高度不动），加入第 5 节点后追赶对齐持续出块到
+  高度 >=10，第 6 验证者全程缺席，无人被罚没。
+- TestLegacyV2ChainReplay：v2 签名已确认区块/投票重启重放可加载。
+
+全量：go build ./...、go vet ./...、go test ./... -count=1 全过
+（node 包 24.6s）。
+
+真实二进制复现（init-testnet --validators 6，block-time 500ms）：
+- 先起 val1-val4：12 秒后 /status height=0 round=11 validators=6
+  （停滞复现，round 持续攀升）。
+- 加入 val5：日志「轮次追赶 height=1 round 1 -> 15」；15 秒后
+  val1/val5 高度均为 20、round=0、total_slashed=0；再 10 秒高度 38，
+  持续出块。各节点日志「检测到双签」计数均为 0，无误报证据。
+
+codespace 恢复要点（详见主会话汇报）：
+- 拉新代码重编译后重启全部节点即可；旧链数据（高度 754，v2 签名）
+  重放兼容，不要删数据目录。
+- mempool 不落盘，重启即清；旧格式误报证据重启后即使被旧节点
+  gossip 回来也会被 Verify 拒绝，且新代码不再生成跨轮次证据。
+- 恢复需至少 5 个验证者节点同时在线（6 人集 quorum 5）：
+  val1-val4 + w1（或爱丽丝超可爱节点），缺席者不影响出块但会
+  累计离线错过（窗口 1000 块，>50% 监禁 1 天，不罚没）。

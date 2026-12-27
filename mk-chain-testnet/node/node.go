@@ -171,11 +171,13 @@ type Node struct {
 	proposals   map[string]*Block           // blockHash -> block（当前高度）
 	votes       map[string]map[string]*Vote // blockHash -> voter -> vote
 	lastVotes   map[string]*Vote            // 最新已确认区块的投票（下一块写入 prev_voters）
-	voteHist    map[string]*Vote            // "height|voter" -> 首见投票（双签检测）
-	propHist    map[string]*Block           // "height|proposer" -> 首见提议（双签检测）
+	voteHist    map[string]*Vote            // "height|round|voter" -> 首见投票（同轮次双签检测）
+	propHist    map[string]*Block           // "height|round|proposer" -> 首见提议（同轮次双签检测）
 	votedHeight int64
+	votedRound  int64 // 本高度已投票的轮次；更高轮次可改投（-1 = 本高度未投）
 	votedHash   string
 	round       int64
+	roundStart  time.Time // 当前轮次开始时刻（轮次超时判定，与 round 数值解耦）
 	heightStart time.Time
 	proposed    map[string]bool // height/round 已提议
 	seen        map[string]bool // gossip 去重
@@ -229,6 +231,7 @@ func NewNode(cfg Config) (*Node, error) {
 		votes: map[string]map[string]*Vote{}, proposed: map[string]bool{},
 		lastVotes: map[string]*Vote{}, voteHist: map[string]*Vote{}, propHist: map[string]*Block{},
 		seen: map[string]bool{}, peers: map[*peerConn]bool{},
+		votedRound: -1, roundStart: time.Now(),
 		heightStart: time.Now(), done: make(chan struct{}),
 	}
 	for _, cb := range blocks {
@@ -236,9 +239,9 @@ func NewNode(cfg Config) (*Node, error) {
 			n.txIndex[tx.ID()] = &txIndexEntry{height: cb.Block.Height, tx: tx}
 		}
 		for _, v := range cb.Votes {
-			n.voteHist[fmt.Sprintf("%d|%s", v.Height, v.Voter)] = v
+			n.voteHist[fmt.Sprintf("%d|%d|%s", v.Height, v.Round, v.Voter)] = v
 		}
-		n.propHist[fmt.Sprintf("%d|%s", cb.Block.Height, cb.Block.Proposer)] = cb.Block
+		n.propHist[fmt.Sprintf("%d|%d|%s", cb.Block.Height, cb.Block.Round, cb.Block.Proposer)] = cb.Block
 	}
 	if len(blocks) > 0 {
 		for _, v := range blocks[len(blocks)-1].Votes {
@@ -770,6 +773,31 @@ func (n *Node) consensusLoop() {
 	}
 }
 
+// maxRoundJump 单次轮次追赶允许跳过的最大轮次差。停滞恢复场景差几百轮
+// 已属极端（每轮 2×BlockTime）；上限防恶意验证者签一个天文 round 把
+// 全网轮次推到溢出/不可恢复（且采纳前必须验签通过，见调用方）。
+const maxRoundJump = 100000
+
+// adoptRoundLocked 轮次追赶：从对端合法提议/投票学到当前高度更高 round
+// 时直接跳过去。新加入/重启节点 round 从 0 开始，若只靠本地超时同速
+// 递增，永远差几百轮、提议者轮转对不齐，链永久停滞（2026-12-27 实测）。
+// 调用方须先验签（提议过 ValidateAndApplyBlock、投票过 VerifyRoundBound），
+// 未验证的 round 一律不采纳。返回是否发生了跳跃。
+func (n *Node) adoptRoundLocked(height, round int64) bool {
+	if height != n.state.Height+1 || round <= n.round {
+		return false
+	}
+	if round-n.round > maxRoundJump {
+		n.logger.Printf("拒绝轮次追赶 height=%d round=%d：跳跃超过上限 %d（疑似恶意）",
+			height, round, maxRoundJump)
+		return false
+	}
+	n.logger.Printf("轮次追赶 height=%d round %d -> %d", height, n.round, round)
+	n.round = round
+	n.roundStart = time.Now()
+	return true
+}
+
 func (n *Node) consensusTick() {
 	n.mu.Lock()
 	height := n.state.Height + 1
@@ -778,10 +806,13 @@ func (n *Node) consensusTick() {
 		n.mu.Unlock()
 		return
 	}
-	// 轮次超时：提议者掉线则换下一位验证者提议
+	// 轮次超时：提议者掉线则换下一位验证者提议。
+	// 以 roundStart 计时（不用 heightStart×(round+1)）：轮次追赶跳到
+	// 高 round 后超时判定不被 round 数值绑架，也不会溢出。
 	timeout := 2 * n.cfg.BlockTime
-	if time.Since(n.heightStart) > timeout*time.Duration(n.round+1) {
+	if time.Since(n.roundStart) > timeout {
 		n.round++
+		n.roundStart = time.Now()
 		n.logger.Printf("高度 %d 轮次超时，进入 round %d，提议者 %s",
 			height, n.round, ProposerForSet(set, height, n.round).Name)
 	}
@@ -886,23 +917,31 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 		n.mu.Unlock()
 		return
 	}
-	// 校验区块对当前状态可执行
+	// 校验区块对当前状态可执行（结构校验含提议者轮转与混合签名，
+	// 哈希含 round，故 round 已被签名间接绑定，可作追赶依据）
 	trial := n.state.Clone()
 	valid := trial.ValidateAndApplyBlock(b) == nil
 	if valid {
 		n.proposals[b.Hash] = b
+		// 轮次追赶：合法提议的 round 高于本地则跳过去对齐
+		n.adoptRoundLocked(b.Height, b.Round)
 	}
-	alreadyVoted := n.votedHeight == b.Height
+	// 投票规则：本轮次已投过则不重复投；更高轮次的新提议可改投
+	// （旧轮次票作废于新轮次，否则各节点首票分散在不同哈希上，
+	// 永远凑不齐 quorum——2026-12-27 停滞根源之一）。
+	// 过时轮次（round < 本地 round）的迟到提议不投，避免票再分散。
+	alreadyVoted := n.votedHeight == b.Height && b.Round <= n.votedRound
+	staleRound := b.Round < n.round
 	n.mu.Unlock()
 	if !valid {
 		n.logger.Printf("拒绝无效提议 height=%d proposer=%s", b.Height, b.Proposer)
 		return
 	}
-	if !n.isValidatorFor(b.Height) || alreadyVoted {
+	if !n.isValidatorFor(b.Height) || alreadyVoted || staleRound {
 		return
 	}
-	// 投票并广播
-	v := &Vote{ChainID: n.cfg.Genesis.ChainID, Height: b.Height, BlockHash: b.Hash, Voter: n.ID(), PubKeyHex: n.cfg.Key.PubKeyHex, MLDSAPubKeyHex: n.cfg.Key.MLDSAPubHex}
+	// 投票并广播（投票带 round，v3 签名绑定轮次）
+	v := &Vote{ChainID: n.cfg.Genesis.ChainID, Height: b.Height, Round: b.Round, BlockHash: b.Hash, Voter: n.ID(), PubKeyHex: n.cfg.Key.PubKeyHex, MLDSAPubKeyHex: n.cfg.Key.MLDSAPubHex}
 	edSig, mlSig, err := n.cfg.Key.SignHybrid(v.SignBytes())
 	if err != nil {
 		n.logger.Printf("投票双签失败 height=%d: %v", b.Height, err)
@@ -910,7 +949,12 @@ func (n *Node) onProposal(b *Block, from *peerConn) {
 	}
 	v.SigHex, v.MLDSASigHex = edSig, mlSig
 	n.mu.Lock()
+	if n.votedHeight == b.Height && b.Round <= n.votedRound {
+		n.mu.Unlock()
+		return // 并发下已投过同轮次/更高轮次，不重复投
+	}
 	n.votedHeight = b.Height
+	n.votedRound = b.Round
 	n.votedHash = b.Hash
 	n.mu.Unlock()
 	payload, _ := json.Marshal(v)
@@ -958,16 +1002,17 @@ func (n *Node) submitEvidence(ev *DoubleSignEvidence) {
 		n.logger.Printf("构造证据交易失败: %v", err)
 		return
 	}
-	n.logger.Printf("⚠️ 检测到双签 validator=%s height=%d kind=%s，提交证据举报（免手续费）",
-		ev.Validator, ev.Height, ev.Kind)
+	n.logger.Printf("⚠️ 检测到双签 validator=%s height=%d round=%d kind=%s，提交证据举报（免手续费）",
+		ev.Validator, ev.Height, *ev.Round, ev.Kind)
 	if err := n.SubmitTx(tx); err != nil {
 		n.logger.Printf("提交证据交易失败: %v", err)
 	}
 }
 
-// recordVoteForEvidence 记录投票并检测同高度冲突投票（双签）
+// recordVoteForEvidence 记录投票并检测同高度同轮次冲突投票（双签）。
+// 不同轮次投不同哈希是正常改投，不记录为冲突、不生成证据。
 func (n *Node) recordVoteForEvidence(v *Vote) {
-	key := fmt.Sprintf("%d|%s", v.Height, v.Voter)
+	key := fmt.Sprintf("%d|%d|%s", v.Height, v.Round, v.Voter)
 	n.mu.Lock()
 	prev, ok := n.voteHist[key]
 	if !ok {
@@ -975,8 +1020,9 @@ func (n *Node) recordVoteForEvidence(v *Vote) {
 	}
 	n.mu.Unlock()
 	if ok && prev.BlockHash != v.BlockHash {
+		round := v.Round
 		n.submitEvidence(&DoubleSignEvidence{
-			Kind: "vote", Validator: v.Voter, Height: v.Height,
+			Kind: "vote", Validator: v.Voter, Height: v.Height, Round: &round,
 			HashA: prev.BlockHash, HashB: v.BlockHash,
 			PubKeyHex: v.PubKeyHex, MLDSAPubKeyHex: v.MLDSAPubKeyHex,
 			SigAHex: prev.SigHex, MLDSASigAHex: prev.MLDSASigHex,
@@ -985,9 +1031,11 @@ func (n *Node) recordVoteForEvidence(v *Vote) {
 	}
 }
 
-// recordProposalForEvidence 记录提议并检测同高度冲突提议（双签）
+// recordProposalForEvidence 记录提议并检测同高度同轮次冲突提议（双签）。
+// 轮次超时后新提议者（或同一提议者跨轮次）提议不同区块是正常流程，
+// 不同 round 不生成证据（2026-12-27 误报根源）。
 func (n *Node) recordProposalForEvidence(b *Block) {
-	key := fmt.Sprintf("%d|%s", b.Height, b.Proposer)
+	key := fmt.Sprintf("%d|%d|%s", b.Height, b.Round, b.Proposer)
 	n.mu.Lock()
 	prev, ok := n.propHist[key]
 	if !ok {
@@ -1006,8 +1054,9 @@ func (n *Node) recordProposalForEvidence(b *Block) {
 	}
 	n.mu.Unlock()
 	if ok && prev.Hash != b.Hash && pubHex != "" {
+		round := b.Round
 		n.submitEvidence(&DoubleSignEvidence{
-			Kind: "proposal", Validator: b.Proposer, Height: b.Height,
+			Kind: "proposal", Validator: b.Proposer, Height: b.Height, Round: &round,
 			HashA: prev.Hash, HashB: b.Hash,
 			PubKeyHex: pubHex, MLDSAPubKeyHex: mlPubHex,
 			SigAHex: prev.ProposerSig, MLDSASigAHex: prev.ProposerMLDSASig,
@@ -1038,6 +1087,10 @@ func (n *Node) onVote(v *Vote) {
 	if v.Height != n.state.Height+1 {
 		n.mu.Unlock()
 		return
+	}
+	// 轮次追赶：投票 v3 签名绑定 round 且验签通过，才采纳其 round
+	if v.VerifyRoundBound(set) {
+		n.adoptRoundLocked(v.Height, v.Round)
 	}
 	if n.votes[v.BlockHash] == nil {
 		n.votes[v.BlockHash] = map[string]*Vote{}
@@ -1096,10 +1149,11 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 	n.lastVotes = map[string]*Vote{}
 	var evidences []*DoubleSignEvidence
 	recordVote := func(v *Vote) {
-		key := fmt.Sprintf("%d|%s", v.Height, v.Voter)
+		key := fmt.Sprintf("%d|%d|%s", v.Height, v.Round, v.Voter)
 		if prev, ok := n.voteHist[key]; ok && prev.BlockHash != v.BlockHash {
+			round := v.Round
 			evidences = append(evidences, &DoubleSignEvidence{
-				Kind: "vote", Validator: v.Voter, Height: v.Height,
+				Kind: "vote", Validator: v.Voter, Height: v.Height, Round: &round,
 				HashA: prev.BlockHash, HashB: v.BlockHash,
 				PubKeyHex: v.PubKeyHex, MLDSAPubKeyHex: v.MLDSAPubKeyHex,
 				SigAHex: prev.SigHex, MLDSASigAHex: prev.MLDSASigHex,
@@ -1119,10 +1173,11 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 		}
 		recordVote(v)
 	}
-	if prev, ok := n.propHist[fmt.Sprintf("%d|%s", cb.Block.Height, cb.Block.Proposer)]; ok && prev.Hash != cb.Block.Hash {
+	if prev, ok := n.propHist[fmt.Sprintf("%d|%d|%s", cb.Block.Height, cb.Block.Round, cb.Block.Proposer)]; ok && prev.Hash != cb.Block.Hash {
 		if st, exists := n.state.Stakes[cb.Block.Proposer]; exists {
+			round := cb.Block.Round
 			evidences = append(evidences, &DoubleSignEvidence{
-				Kind: "proposal", Validator: cb.Block.Proposer, Height: cb.Block.Height,
+				Kind: "proposal", Validator: cb.Block.Proposer, Height: cb.Block.Height, Round: &round,
 				HashA: prev.Hash, HashB: cb.Block.Hash,
 				PubKeyHex: st.PubKeyHex, MLDSAPubKeyHex: st.MLDSAPubHex,
 				SigAHex: prev.ProposerSig, MLDSASigAHex: prev.ProposerMLDSASig,
@@ -1130,7 +1185,7 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 			})
 		}
 	} else if !ok {
-		n.propHist[fmt.Sprintf("%d|%s", cb.Block.Height, cb.Block.Proposer)] = cb.Block
+		n.propHist[fmt.Sprintf("%d|%d|%s", cb.Block.Height, cb.Block.Round, cb.Block.Proposer)] = cb.Block
 	}
 	if len(evidences) > 0 {
 		go func() {
@@ -1148,7 +1203,8 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 		}
 		switch tx.Kind() {
 		case TxEvidence:
-			if tx.Evidence == nil || n.state.SlashedEvidence[tx.Evidence.ID()] {
+			// 旧格式证据（无 round）验签不过，一并清出 mempool 防误罚
+			if tx.Evidence == nil || tx.Evidence.Verify() != nil || n.state.SlashedEvidence[tx.Evidence.ID()] {
 				delete(n.mempool, id)
 			}
 		case TxUnjail:
@@ -1175,6 +1231,8 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 	n.proposals = map[string]*Block{}
 	n.votes = map[string]map[string]*Vote{}
 	n.round = 0
+	n.roundStart = time.Now()
+	n.votedRound = -1
 	n.heightStart = time.Now()
 	proposerName := n.proposerNameLocked(cb.Block.Proposer)
 	n.logger.Printf("确认区块 height=%d proposer=%s txs=%d votes=%d/%d hash=%s",

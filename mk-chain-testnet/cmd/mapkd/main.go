@@ -16,7 +16,7 @@
 //	mapkd set-commission --key val1.json --commission-pct 10 --node ...  调整佣金（0-50%，延迟生效）
 //	mapkd unjail --key val5.json --node http://127.0.0.1:27656        监禁期满申请回归
 //	mapkd evidence --key reporter.json --evidence ev.json --node ...  提交双签证据（免手续费）
-//	mapkd send-vote --key val.json --peer 127.0.0.1:26656 --height N --hash HEX
+//	mapkd send-vote --key val.json --peer 127.0.0.1:26656 --height N --round R --hash HEX
 //	                                                                  测试工具：向节点发送一笔签名投票
 //	mapkd status --node http://127.0.0.1:27656
 //	mapkd balance --address mapk1... --node http://127.0.0.1:27656
@@ -775,30 +775,32 @@ func cmdEvidence(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("证据交易已提交 tx_id=%s reporter=%s validator=%s height=%d kind=%s（免手续费）\n",
-		tx.ID(), tx.From, ev.Validator, ev.Height, ev.Kind)
+	fmt.Printf("证据交易已提交 tx_id=%s reporter=%s validator=%s height=%d round=%d kind=%s（免手续费）\n",
+		tx.ID(), tx.From, ev.Validator, ev.Height, *ev.Round, ev.Kind)
 	return submitTx(*nodeURL, tx)
 }
 
 // cmdSendVote 测试工具：向某节点 P2P 端口发送一笔本密钥签名的投票。
-// ⚠️ 用验证者密钥对同一高度签两个不同哈希 = 双签，会被罚没 5% 并除名，
-// 仅供测试网演练罚没流程，勿在正式验证者密钥上使用。
+// ⚠️ 用验证者密钥对同一高度同一轮次签两个不同哈希 = 双签，会被罚没
+// 5% 并除名，仅供测试网演练罚没流程，勿在正式验证者密钥上使用。
+// 不同轮次投不同哈希是正常改投，不构成双签。
 func cmdSendVote(args []string) error {
 	fs := flag.NewFlagSet("send-vote", flag.ExitOnError)
 	keyPath := fs.String("key", "", "投票者密钥文件")
 	peer := fs.String("peer", "", "目标节点 P2P 地址，如 127.0.0.1:26656")
 	height := fs.Int64("height", 0, "投票高度")
+	round := fs.Int64("round", 0, "投票轮次（双签判定同高度同轮次）")
 	hash := fs.String("hash", "", "投票的区块哈希（hex）")
 	chainID := fs.String("chain-id", types.ChainID, "链ID（测试网 mapk-testnet-1 / 主网 mapk-mainnet-1）")
 	fs.Parse(args)
-	if *keyPath == "" || *peer == "" || *height <= 0 || *hash == "" {
-		return fmt.Errorf("--key, --peer, --height, --hash required")
+	if *keyPath == "" || *peer == "" || *height <= 0 || *round < 0 || *hash == "" {
+		return fmt.Errorf("--key, --peer, --height, --hash required (--round >= 0)")
 	}
 	key, err := node.LoadKey(*keyPath)
 	if err != nil {
 		return err
 	}
-	v := &node.Vote{ChainID: *chainID, Height: *height, BlockHash: *hash, Voter: key.Address,
+	v := &node.Vote{ChainID: *chainID, Height: *height, Round: *round, BlockHash: *hash, Voter: key.Address,
 		PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex}
 	edSig, mlSig, err := key.SignHybrid(v.SignBytes())
 	if err != nil {
@@ -808,7 +810,7 @@ func cmdSendVote(args []string) error {
 	if err := node.SendVoteToPeer(key, *chainID, *peer, v); err != nil {
 		return err
 	}
-	fmt.Printf("投票已发送（已完成节点双签握手）voter=%s height=%d hash=%s -> %s\n", key.Address, *height, *hash, *peer)
+	fmt.Printf("投票已发送（已完成节点双签握手）voter=%s height=%d round=%d hash=%s -> %s\n", key.Address, *height, *round, *hash, *peer)
 	return nil
 }
 

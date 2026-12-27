@@ -480,14 +480,18 @@ const (
 	TxSetAutoCompound = "set_auto_compound" // 开关自动复投（To=验证者，AutoCompound=开关）
 )
 
-// DoubleSignEvidence 双签证据：同一验证者在同一高度对两个不同区块哈希的
-// 混合双签（投票或提议均算，round 不同也算——签名消息只含高度+哈希）。
-// 两份签名都有效、哈希不同即构成不可抵赖的作恶证明。
+// DoubleSignEvidence 双签证据：同一验证者在同一高度、同一轮次（round）
+// 对两个不同区块哈希的混合双签（投票或提议均算）。
+// 不同 round 提议/投票不同区块是正常共识流程（轮次超时换提议者、
+// 节点在更高轮次改投新提议），不构成双签。签名消息（v3）绑定
+// 高度+轮次+哈希，两份签名都有效、哈希不同即不可抵赖的作恶证明。
+// 无 round 字段的旧格式证据一律拒绝（无法证明同轮次，防误罚诚实验证者）。
 type DoubleSignEvidence struct {
 	ChainID        string `json:"chain_id,omitempty"` // 空 = 测试网（兼容旧数据）
 	Kind           string `json:"kind"`               // "vote" 投票双签 / "proposal" 提议双签
 	Validator      string `json:"validator"`
 	Height         int64  `json:"height"`
+	Round          *int64 `json:"round,omitempty"` // 必填（指针区分「缺失」与 round=0）；旧格式无此字段将被拒绝
 	HashA          string `json:"hash_a"`
 	HashB          string `json:"hash_b"`
 	PubKeyHex      string `json:"pubkey_hex"`       // 验证者 Ed25519 公钥
@@ -512,13 +516,16 @@ func EffectiveChainID(id string) string {
 }
 
 func (e *DoubleSignEvidence) signBytes(hash string) []byte {
+	// v3 签名消息绑定轮次：两份签名必须同属证据所声明的 round 才验得过，
+	// 跨轮次的正常提议/投票拼不成有效证据。
 	if e.Kind == "proposal" {
-		return []byte(fmt.Sprintf("%s|v2|block|%d|%s", EffectiveChainID(e.ChainID), e.Height, hash))
+		return []byte(fmt.Sprintf("%s|v3|block|%d|%d|%s", EffectiveChainID(e.ChainID), e.Height, *e.Round, hash))
 	}
-	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", EffectiveChainID(e.ChainID), e.Height, hash))
+	return []byte(fmt.Sprintf("%s|v3|vote|%d|%d|%s", EffectiveChainID(e.ChainID), e.Height, *e.Round, hash))
 }
 
-// Verify 校验双签证据本身：同验证者、同高度、哈希不同、两份混合签名都有效。
+// Verify 校验双签证据本身：同验证者、同高度、同轮次、哈希不同、
+// 两份混合签名（v3，绑定轮次）都有效。无 round 的旧格式证据拒绝。
 // 不查状态（质押是否存在、是否已罚过由状态层查）。
 func (e *DoubleSignEvidence) Verify() error {
 	if e.Kind != "vote" && e.Kind != "proposal" {
@@ -526,6 +533,12 @@ func (e *DoubleSignEvidence) Verify() error {
 	}
 	if e.Height <= 0 {
 		return errors.New("bad evidence height")
+	}
+	if e.Round == nil {
+		return errors.New("evidence missing round (old format rejected: cannot prove same-round double-sign)")
+	}
+	if *e.Round < 0 {
+		return errors.New("bad evidence round")
 	}
 	if e.HashA == "" || e.HashB == "" || e.HashA == e.HashB {
 		return errors.New("evidence hashes must differ (same hash is not double-sign)")
@@ -925,13 +938,22 @@ func (b *Block) ComputeHash() string {
 	return hex.EncodeToString(h[:])
 }
 
+// SignBytes 提议签名消息（v3，绑定轮次）：同高度同轮次签两个不同
+// 区块才构成双签证据；跨轮次提议不同区块是正常流程。
 func (b *Block) SignBytes() []byte {
+	return []byte(fmt.Sprintf("%s|v3|block|%d|%d|%s", EffectiveChainID(b.ChainID), b.Height, b.Round, b.Hash))
+}
+
+// legacySignBytes v2 提议签名消息（不绑轮次），仅供重放旧链已确认区块时
+// 兼容验签；新提议一律 v3，旧签名拼不出有效双签证据。
+func (b *Block) legacySignBytes() []byte {
 	return []byte(fmt.Sprintf("%s|v2|block|%d|%s", EffectiveChainID(b.ChainID), b.Height, b.Hash))
 }
 
 type Vote struct {
 	ChainID        string `json:"chain_id,omitempty"` // 空 = 测试网（兼容旧数据）
 	Height         int64  `json:"height"`
+	Round          int64  `json:"round"` // 投票所属轮次；节点可在更高轮次改投（旧数据无此字段=0）
 	BlockHash      string `json:"block_hash"`
 	Voter          string `json:"voter"`
 	PubKeyHex      string `json:"pubkey_hex"`
@@ -940,7 +962,16 @@ type Vote struct {
 	MLDSASigHex    string `json:"mldsa_sig_hex"`
 }
 
+// SignBytes 投票签名消息（v3，绑定轮次）：同高度同轮次投两个不同
+// 哈希才构成双签；更高轮次改投新提议是正常共识行为。
 func (v *Vote) SignBytes() []byte {
+	return []byte(fmt.Sprintf("%s|v3|vote|%d|%d|%s", EffectiveChainID(v.ChainID), v.Height, v.Round, v.BlockHash))
+}
+
+// legacySignBytes v2 投票签名消息（不绑轮次），仅供重放旧链已确认
+// 区块的投票兼容验签；新投票一律 v3，旧签名拼不出有效双签证据，
+// 也不能用于轮次追赶（round 未被签名绑定）。
+func (v *Vote) legacySignBytes() []byte {
 	return []byte(fmt.Sprintf("%s|v2|vote|%d|%s", EffectiveChainID(v.ChainID), v.Height, v.BlockHash))
 }
 
@@ -995,10 +1026,50 @@ func (v *Vote) Verify(set []GenesisValidator) error {
 	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
 		return errors.New("missing/bad vote mldsa signature: hybrid signature required")
 	}
-	if !mapkcrypto.VerifyHybrid(pub, mlPub, v.SignBytes(), sig, mlSig) {
-		return errors.New("vote hybrid signature verification failed")
+	if mapkcrypto.VerifyHybrid(pub, mlPub, v.SignBytes(), sig, mlSig) {
+		return nil
 	}
-	return nil
+	// 旧链已确认区块的投票是 v2 签名（round 未绑定、字段缺失=0），
+	// 重放时兼容接受；round>0 的投票必须 v3 验签，防伪造高轮次。
+	if v.Round == 0 && mapkcrypto.VerifyHybrid(pub, mlPub, v.legacySignBytes(), sig, mlSig) {
+		return nil
+	}
+	return errors.New("vote hybrid signature verification failed")
+}
+
+// VerifyRoundBound 校验投票的 v3 签名确把 Round 绑进签名消息
+// （轮次追赶采纳对端 round 前必须过此关，旧 v2 投票不算）。
+func (v *Vote) VerifyRoundBound(set []GenesisValidator) bool {
+	if v.Round < 0 {
+		return false
+	}
+	var entry *GenesisValidator
+	for i := range set {
+		if set[i].Address == v.Voter {
+			entry = &set[i]
+			break
+		}
+	}
+	if entry == nil || v.PubKeyHex != entry.PubKeyHex || v.MLDSAPubKeyHex != entry.MLDSAPubHex {
+		return false
+	}
+	pub, err := hex.DecodeString(v.PubKeyHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return false
+	}
+	mlPub, err := hex.DecodeString(v.MLDSAPubKeyHex)
+	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+		return false
+	}
+	sig, err := hex.DecodeString(v.SigHex)
+	if err != nil {
+		return false
+	}
+	mlSig, err := hex.DecodeString(v.MLDSASigHex)
+	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+		return false
+	}
+	return mapkcrypto.VerifyHybrid(pub, mlPub, v.SignBytes(), sig, mlSig)
 }
 
 type CommittedBlock struct {
@@ -1049,7 +1120,10 @@ func ValidateBlockStructure(chainID string, set []GenesisValidator, b *Block) er
 	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
 		return errors.New("missing/bad proposer mldsa signature: hybrid signature required")
 	}
-	if !mapkcrypto.VerifyHybrid(pub, mlPub, b.SignBytes(), sig, mlSig) {
+	// 新提议 v3 签名（绑轮次）；旧链已确认区块 v2 签名重放兼容。
+	// 注意：v2 签名拼不出双签证据（证据只认 v3），兼容不引入误罚。
+	if !mapkcrypto.VerifyHybrid(pub, mlPub, b.SignBytes(), sig, mlSig) &&
+		!mapkcrypto.VerifyHybrid(pub, mlPub, b.legacySignBytes(), sig, mlSig) {
 		return errors.New("proposer hybrid signature verification failed")
 	}
 	for _, tx := range b.Txs {

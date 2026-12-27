@@ -215,6 +215,7 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"chain_id": n.cfg.Genesis.ChainID, "chain_name": n.cfg.Genesis.ChainName,
 		"node": n.cfg.Key.Name, "address": n.ID(),
 		"validator": SetContains(activeSet, n.ID()), "height": n.state.Height, "last_hash": n.state.LastHash,
+		"round":      n.round, // 当前高度共识轮次（停滞排查：round 持续攀升 = quorum 不足）
 		"validators": len(activeSet), "candidates": candidates, "unbonding": unbonding, "jailed": jailed,
 		"unbonding_blocks": n.state.UnbondingBlocks, "valset_delay_blocks": n.state.ValSetDelayBlocks,
 		"peers":             len(n.peers),

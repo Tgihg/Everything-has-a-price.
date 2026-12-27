@@ -25,8 +25,9 @@ func voteEvidence(t *testing.T, key *KeyFile, height int64, hashA, hashB string)
 	}
 	sigA, mlSigA := sign(hashA)
 	sigB, mlSigB := sign(hashB)
+	round := int64(0)
 	return &DoubleSignEvidence{
-		Kind: "vote", Validator: key.Address, Height: height,
+		Kind: "vote", Validator: key.Address, Height: height, Round: &round,
 		HashA: hashA, HashB: hashB,
 		PubKeyHex: key.PubKeyHex, MLDSAPubKeyHex: key.MLDSAPubHex,
 		SigAHex: sigA, MLDSASigAHex: mlSigA, SigBHex: sigB, MLDSASigBHex: mlSigB,
@@ -178,8 +179,9 @@ func TestProposalDoubleSignSelfReport(t *testing.T) {
 	}
 	sigA, mlSigA := sign("cccc")
 	sigB, mlSigB := sign("dddd")
+	round := int64(0)
 	ev := &DoubleSignEvidence{
-		Kind: "proposal", Validator: victim.Address, Height: 1,
+		Kind: "proposal", Validator: victim.Address, Height: 1, Round: &round,
 		HashA: "cccc", HashB: "dddd",
 		PubKeyHex: victim.PubKeyHex, MLDSAPubKeyHex: victim.MLDSAPubHex,
 		SigAHex: sigA, MLDSASigAHex: mlSigA, SigBHex: sigB, MLDSASigBHex: mlSigB,

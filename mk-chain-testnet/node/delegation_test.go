@@ -217,8 +217,9 @@ func TestSlashDelegationSharing(t *testing.T) {
 	}
 	va := mkVote("aaaa")
 	vb := mkVote("bbbb")
+	round := int64(0)
 	ev := &DoubleSignEvidence{
-		Kind: "vote", Validator: val.Address, Height: 2, HashA: "aaaa", HashB: "bbbb",
+		Kind: "vote", Validator: val.Address, Height: 2, Round: &round, HashA: "aaaa", HashB: "bbbb",
 		PubKeyHex: val.PubKeyHex, MLDSAPubKeyHex: val.MLDSAPubHex,
 		SigAHex: va.SigHex, MLDSASigAHex: va.MLDSASigHex,
 		SigBHex: vb.SigHex, MLDSASigBHex: vb.MLDSASigHex,
