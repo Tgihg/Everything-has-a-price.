@@ -445,6 +445,30 @@
     .kline{display:block;width:100%;height:54px;margin-top:14px;opacity:.9}
     .dialogue-box,.response-note{color:var(--text);background:rgba(14,165,233,.08)}
     .btn-primary{color:#fff;background:linear-gradient(135deg,#38bdf8,#1287d8)}
+
+    /* ===== 中式审美 + 高对比文字 ===== */
+    :root{--ink-blue:#16324f;--body:#2e4a66;--sub:#5b7a99;--cinnabar:#c8402e;--gilt:#b8860b}
+    body{color:var(--body);line-height:1.85;letter-spacing:.01em}
+    h1,h2,h3,.section-title,.panel-title,.work-title,.timeline-title,.student-name{color:var(--ink-blue);font-family:"Songti SC","STSong","SimSun",Georgia,serif}
+    p,li,dd,dt,span,div{color:inherit}
+    .section-desc,.contact-desc,.work-desc,.about-prose p,.info-row dd,.response-note,.dialogue-box,.system-notice{color:#3a5a7c}
+    .id-row strong,.server-list strong,.teacher-stat strong,.student-school,.contact-value,.stat-value{color:var(--ink-blue)}
+    .id-row span,.info-row dt,.teacher-stat span,.contact-label,.section-kicker{color:#8a6d1f}
+    .tag{color:#0b4a7a}
+    .skill-name,.skill-level{color:var(--ink-blue)}
+    .hero-subtitle,.hero-desc{color:#3a5a7c}
+    .section{padding:56px 0}
+    .hud-panel{border-radius:18px;border-color:rgba(184,134,11,.30)}
+    .hud-panel::before{border-radius:14px;border-color:rgba(184,134,11,.22)}
+    .section-kicker::before{content:"❖ ";color:var(--cinnabar)}
+    .seal{display:inline-block;margin-left:14px;padding:6px 7px;background:var(--cinnabar);color:#fff8ec;border-radius:6px;
+      font-family:"Songti SC","STSong","SimSun",serif;font-size:.95rem;font-weight:700;letter-spacing:.18em;writing-mode:vertical-rl;
+      box-shadow:0 6px 16px rgba(200,64,46,.35);vertical-align:middle;transform:rotate(-3deg)}
+    .nav-links a.active{background:linear-gradient(135deg,#ffe9a8,#e3bc5e);color:#4a3400}
+    .copy-btn{color:#0b5a8f;border-color:rgba(18,135,216,.45);background:rgba(125,211,252,.18);font-weight:800}
+    .card-link{color:#b8860b;font-weight:800}
+    a{color:#0e6cb5}
+    ::selection{background:#ffe9a8;color:#16324f}
   </style>
 </head>
 
@@ -491,7 +515,7 @@
           <div class="hero-grid">
             <div>
               <p class="hero-eyebrow"><span class="live-dot" aria-hidden="true"></span>SENSEI PROFILE LOADED</p>
-              <h1 class="hero-name">刘德华<br /><span>CREATOR LOG</span></h1>
+              <h1 class="hero-name">刘德华<span class="seal" aria-hidden="true">刘德华印</span><br /><span>CREATOR LOG</span></h1>
               <p class="dialogue-box"><span id="typed-text"></span><span class="typed-cursor" aria-hidden="true"></span></p>
               <div class="status-row"><span class="hud-chip">STATUS</span><span class="hud-chip">《厄尔缇兰瑟》连载推进中 · 已整理至第 448 章</span></div>
               <div class="tag-list">
