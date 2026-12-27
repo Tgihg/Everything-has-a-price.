@@ -90,6 +90,7 @@
     <div class="row" style="margin-top:8px">
       <button id="copyAddr" class="ghost">复制地址</button>
       <button id="refreshBal" class="ghost">刷新余额</button>
+      <button id="copyValInfo" class="ghost">复制验证者信息</button>
     </div>
     <label>余额</label>
     <div class="balance"><span id="balance">-</span> <small>MK</small></div>
@@ -528,6 +529,12 @@ $('copyAddr').addEventListener('click', async () => {
   if (!kp) return;
   await navigator.clipboard.writeText(kp.address);
   showOk('地址已复制：<span class="mono">' + kp.address + '</span>');
+});
+$('copyValInfo').addEventListener('click', async () => {
+  if (!kp) return;
+  const info = JSON.stringify({address: kp.address, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex});
+  await navigator.clipboard.writeText(info);
+  showOk('验证者信息已复制（地址+两把公钥，可公开分享，不含私钥）');
 });
 $('saveLocalBtn').addEventListener('click', () => {
   if (!kp) return;
