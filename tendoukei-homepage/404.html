@@ -469,6 +469,15 @@
     .card-link{color:#b8860b;font-weight:800}
     a{color:#0e6cb5}
     ::selection{background:#ffe9a8;color:#16324f}
+
+    /* 动漫元素 */
+    .anime-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:18px}
+    .anime-card{padding:20px}
+    .anime-card .motif{font-size:1.5rem;line-height:1}
+    .anime-card h4{margin:10px 0 4px;font-family:"Songti SC","STSong","SimSun",serif;color:var(--ink-blue);font-size:1.08rem}
+    .anime-card .en{font-family:var(--font-mono);font-size:.72rem;letter-spacing:.18em;color:#8a6d1f}
+    .anime-card p{margin:10px 0 0;color:#3a5a7c;font-size:.92rem}
+    .anime-elaina{border-top:4px solid #9aa7c7}.anime-frieren{border-top:4px solid #7fb069}.anime-kurumi{border-top:4px solid #e4572e}
   </style>
 </head>
 
@@ -708,7 +717,17 @@
           <article class="hud-panel note-card reveal"><h3>② 译名差异单独记录</h3><p>例如“日奈 / 阳奈”“凯伊 / 柯伊”等称呼会随服务器和汉化版本变化。整理攻略或二创时，可同时保留日文名、英文名和常用别名。</p></article>
           <article class="hud-panel note-card reveal"><h3>③ 同人创作保持边界</h3><p>本页面不内嵌官方立绘、音频或客户端素材；做小说、AI 漫剧和短视频时可标注“非官方同人”，避免冒充官方或未经授权商用。</p></article>
         </div>
-      </div>
+      
+        <div class="hud-panel content-panel reveal" style="margin-top:22px">
+          <h3 class="panel-title">追番档案 / ANIME LOG</h3>
+          <p class="section-desc">旅行、时间和市场——最近的心头好，刚好对应我的三条主线。</p>
+          <div class="anime-grid">
+            <article class="hud-panel anime-card anime-elaina"><div class="motif">☾ ✦</div><h4>魔女之旅</h4><div class="en">WANDERING WITCH · ELAINA</div><p>灰发魔女伊蕾娜骑着扫帚走遍各国，见闻写成日记。我的长篇旅行小说多少受她影响：到一个地方，先看它的规矩，再看它的人。</p></article>
+            <article class="hud-panel anime-card anime-frieren"><div class="motif">❀ ♡</div><h4>葬送的芙莉莲</h4><div class="en">FRIEREN · BEYOND JOURNEY'S END</div><p>活了千年的精灵魔法使，在勇者离世后才开始学着理解人心。时间尺度拉得极长——写历法与编年时，我常想起她看待一百年像看一个下午。</p></article>
+            <article class="hud-panel anime-card anime-kurumi"><div class="motif">¥ ↗</div><h4>FX战士久留美</h4><div class="en">FX WARRIOR KURUMI</div><p>把外汇保证金交易画成热血战斗的漫画，杠杆、爆仓、追加保证金全是真金白银的教训。看它像照镜子：市场从不欠谁一个回本。</p></article>
+          </div>
+        </div>
+</div>
     </section>
 
     <section class="section" id="works">
