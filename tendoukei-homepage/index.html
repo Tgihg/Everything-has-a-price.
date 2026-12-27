@@ -516,7 +516,8 @@
         <a href="#skills" data-index="03">技能</a>
         <a href="#archive" data-index="04">档案</a>
         <a href="#works" data-index="05">作品</a>
-        <a href="#contact" data-index="06">联系</a>
+        <a href="#projects" data-index="06">项目</a>
+        <a href="#contact" data-index="07">联系</a>
       </nav>
     </div>
   </header>
@@ -771,10 +772,29 @@
       </div>
     </section>
 
+
+    <section class="section" id="projects">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="section-kicker">06 / PROJECTS</p>
+          <h2 class="section-title">我的项目：一条公链、一组代币</h2>
+          <p class="section-desc">全部由我独立推进、手机签名部署。代币流动性极低，测试网代币没有价值；本页仅作项目记录，不构成投资建议，请勿向测试地址发送真实资产。</p>
+        </div>
+        <div class="contact-grid" data-stagger>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">BLOCKCHAIN · L1</p><p class="contact-value">MAPK Mainnet Public Chain</p><p class="contact-desc">独立 L1 公链，原生币 MK。PoS + 抗量子混合签名（Ed25519 + ML-DSA-44），2 秒出块，5 MK/块、每 1000 万块减产 2%。测试网运行中，主网创世参数已定版。</p><a class="card-link" href="https://mapk.love/mk-wallet.html" target="_blank" rel="noopener noreferrer">打开链钱包 →</a></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">STABLECOIN</p><p class="contact-value">NYMK 稳定币</p><p class="contact-desc">美元计价稳定代币：1 USD = 6.7 NYMK 起，价格按 3.6% 年化逐秒增长。USDT/USDC/USDG 买入与赎回，储备公开可查。</p><a class="card-link" href="https://mapk.love/nymk.html" target="_blank" rel="noopener noreferrer">打开兑换页 →</a></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">TOKEN · X LAYER</p><p class="contact-value">MAPK</p><p class="contact-desc">X Layer 代币，总量 2.4 亿，源码已验证。双池质押 + 交易空投，所有权已放弃，锁仓按月释放。</p><a class="card-link" href="https://mapk.love" target="_blank" rel="noopener noreferrer">打开项目主站 →</a></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">TOKEN · X LAYER</p><p class="contact-value">MK（ERC-20 版）</p><p class="contact-desc">MAPK Integrated Token，带转账费与白名单机制，与 MAPK 的双向兑换规则已定版。</p><a class="card-link" href="https://mapk.love" target="_blank" rel="noopener noreferrer">打开项目主站 →</a></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">WALLET</p><p class="contact-value">SmartWalletV2 多签钱包</p><p class="contact-desc">2-of-3 多签智能合约钱包：提案/确认/执行、子账户、守护人恢复，控制台可直接操作。</p><a class="card-link" href="https://mapk.love/smart-wallet.html" target="_blank" rel="noopener noreferrer">打开控制台 →</a></article>
+          <article class="hud-panel contact-card reveal"><p class="contact-label">WHITEPAPER</p><p class="contact-value">项目白皮书（公开版）</p><p class="contact-desc">全部项目的完整介绍：公链、稳定币、代币、多签钱包、主页与创作项目，含合约地址附录。</p><a class="card-link" href="/whitepaper.html" target="_blank" rel="noopener noreferrer">阅读白皮书 →</a></article>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="contact">
       <div class="container">
         <div class="section-head reveal">
-          <p class="section-kicker">06 / COMMUNICATION</p>
+          <p class="section-kicker">07 / COMMUNICATION</p>
           <h2 class="section-title">如果想交流、合作或催更，可以从这里找到我</h2>
           <p class="section-desc">邮箱、QQ、微信和各平台账号都在下面；加好友请备注来意。手机号、学校和家庭信息不在公开范围。</p>
         </div>
@@ -938,6 +958,7 @@
         {id:'skills',label:'技能',els:['#skills','#portfolio']},
         {id:'archive',label:'档案',els:['#archive']},
         {id:'works',label:'作品',els:['#works']},
+        {id:'projects',label:'项目',els:['#projects']},
         {id:'contact',label:'联系',els:['#contact']}
       ];
       pages.forEach(function(pg){pg.nodes=[];pg.els.forEach(function(sel){var n=document.querySelector(sel);if(n){n.classList.add('page');pg.nodes.push(n);}});});

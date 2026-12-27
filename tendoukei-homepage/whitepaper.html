@@ -1,0 +1,133 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目白皮书 · 刘德华</title><meta name="description" content="MAPK Mainnet Public Chain、NYMK 稳定币、MAPK 代币与全部项目白皮书（公开版）">
+<style>body{margin:0;background:linear-gradient(180deg,#dff2ff,#f4faff);color:#2e4a66;font-family:"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.9}
+main{max-width:860px;margin:0 auto;padding:36px 20px 60px;background:rgba(255,255,255,.92);box-shadow:0 16px 40px rgba(18,80,140,.14)}
+h1,h2,h3{color:#16324f;font-family:"Songti SC","SimSun",serif}h1{font-size:1.9rem}h2{border-left:5px solid #c8402e;padding-left:12px;margin-top:2em}
+a{color:#0e6cb5;word-break:break-all}code{background:#eaf5ff;padding:1px 6px;border-radius:4px;font-size:.86em;word-break:break-all}
+blockquote{border-left:4px solid #e8c476;background:#fffaf0;margin:1em 0;padding:10px 16px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{border:1px solid rgba(18,135,216,.25);padding:8px 10px;text-align:left}th{background:#eaf5ff}
+.back{display:inline-block;margin-bottom:18px;font-weight:800;text-decoration:none}</style></head>
+<body><main><a class="back" href="/">← 返回个人主页</a><h1>刘德华全部项目白皮书</h1>
+<p><strong>版本：2026 年 12 月 27 日</strong></p>
+<p><strong>作者：刘德华（笔名）</strong></p>
+<p><strong>个人主页：<a href="https://tendoukei.top">https://tendoukei.top</a></strong></p>
+<p><strong>项目主站：<a href="https://mapk.love">https://mapk.love</a></strong></p>
+<blockquote>本白皮书汇总作者截至 2026 年 12 月 27 日独立推进的全部项目：一条正在测试的独立 L1 公链、一组部署在 X Layer 上的代币与合约、一个多签智能钱包、个人主页与域名基础设施，以及创作与数据类项目。</blockquote>
+<p>&gt;</p>
+<blockquote>本文件仅作项目介绍与技术记录，不构成投资建议。文中代币流动性极低或为零，测试网代币没有价值，请勿向任何测试地址发送真实资产。所有合约地址均可链上查验，参与前请自行核对。</blockquote>
+<hr>
+<h2>摘要：项目地图</h2>
+<div class="tw"><table>
+<tr><th>项目</th><th>类型</th><th>状态（2026-12-27）</th><th>入口</th></tr>
+<tr><td><strong>MAPK Mainnet Public Chain</strong></td><td>独立 L1 公链，原生币 MK</td><td>测试网运行中，主网创世参数已定版</td><td><a href="https://mapk.love/mk-wallet.html">https://mapk.love/mk-wallet.html</a></td></tr>
+<tr><td><strong>个人主页</strong></td><td>夏莱风格个人档案站</td><td>已上线，全球可访问</td><td><a href="https://tendoukei.top">https://tendoukei.top</a></td></tr>
+<tr><td>MAPK</td><td>X Layer 代币 + 双池质押 + 交易空投</td><td>已部署，源码已验证</td><td><a href="https://mapk.love">https://mapk.love</a></td></tr>
+<tr><td>MK（ERC-20 版）</td><td>X Layer 代币</td><td>已部署，白名单交易中</td><td>见附录合约地址</td></tr>
+<tr><td>NYMK</td><td>美元计价稳定代币</td><td>已部署，兑换页上线</td><td><a href="https://mapk.love/nymk.html">https://mapk.love/nymk.html</a></td></tr>
+<tr><td>SmartWalletV2</td><td>2-of-3 多签智能钱包</td><td>已部署，控制台上线</td><td><a href="https://mapk.love/smart-wallet.html">https://mapk.love/smart-wallet.html</a></td></tr>
+<tr><td>域名与邮箱基础设施</td><td>mapk.love / tendoukei.top 等</td><td>已上线</td><td>admin@mapk.love</td></tr>
+<tr><td>持仓仪表盘</td><td>个人资产数据台账</td><td>持续更新</td><td>个人主页含资产结构快照</td></tr>
+<tr><td>创作项目</td><td>长篇小说、Galgame 企划、AIGC 视觉</td><td>连载与筹备中</td><td>个人主页「作品」页</td></tr>
+</table></div>
+<p>两个重点项目是 <strong>MAPK Mainnet Public Chain（区块链网络）</strong> 与 <strong>个人主页</strong>，分别在第 6 章与第 7 章详细介绍。</p>
+<hr>
+<h2>1. 总体思路</h2>
+<p>这组项目不是彼此孤立的实验，而是一条逐步长出来的链：</p>
+<li>先在现成的链（X Layer）上发行代币 MAPK，学习合约、质押、空投与流动性的完整生命周期；</li>
+<li>再扩展出计价层（NYMK）与资产管理层（多签智能钱包）；</li>
+<li>然后把经验带到自己的链上——独立 L1、原生币、抗量子混合签名、验证者与委托经济；</li>
+<li>最后用个人主页把作者本人、作品与全部项目串成一个公开入口。</li>
+<p>所有项目均由作者在手机上完成签名与部署决策，代码编写、测试、页面制作与发布由 AI 助手 Muse 协助。私钥始终只在作者自己的钱包里。</p>
+<h2>2. MAPK：生态的起点代币</h2>
+<li><strong>部署</strong>：2026 年 12 月 19 日部署于 X Layer（Chain ID 196），合约 <code>0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42</code>，总量 2.4 亿枚，源码已在 Sourcify / OKLink 验证。</li>
+<li><strong>分配与锁仓</strong>：1.2 亿枚流通，1.2 亿枚锁仓线性释放——前 24 个月每月释放 250 万枚，之后 6000 万枚按每 4 周减半的方式释放；释放按 60% / 40% 分给两个受益地址，任何人都可以调用 <code>release()</code> 触发。第一档 250 万枚将于 2027 年 1 月 18 日解锁。</li>
+<li><strong>去中心化承诺</strong>：合约所有权已于部署当日放弃（转入销毁地址），不可逆——此后无人能拉黑任何地址或更改受益人。</li>
+<li><strong>双池质押</strong>：</li>
+<li>固定池：10% APR，本金随时可取，奖励池 100 万枚 MAPK；</li>
+<li>自动池：每秒排放、年排放 50 万枚至 2028 年 12 月，APR 随总质押量浮动。</li>
+<li>截至 2026 年 12 月 26 日晚，两池合计质押约 500 万枚 MAPK。</li>
+<li><strong>交易空投</strong>：有 MAPK 交易或购买记录的地址可每日领取一次 0–1 枚 MAPK，无金额门槛，空投合约已注入 10 万枚。</li>
+<li><strong>网站</strong>：<a href="https://mapk.love">https://mapk.love</a> 提供质押、空投与项目信息，支持中文 / 英文 / 俄文切换。</li>
+<p><strong>诚实提示</strong>：MAPK 的交易池流动性目前仅为测试级别，价格不代表市值，请勿据此做任何财务决策。</p>
+<h2>3. MK（ERC-20 版）：X Layer 上的第二代币</h2>
+<li><strong>部署</strong>：2026 年 12 月 20 日部署于 X Layer，合约 <code>0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b</code>，初始总量 2.4 亿枚。</li>
+<li><strong>机制</strong>：3% 转账手续费（上限 10%）、黑名单 / 白名单、所有者可增发。当前开启白名单交易模式，仅部署者可通过交易池交易，属受控测试阶段。</li>
+<p>注意：此 MK 与第 6 章公链的原生币 MK 同名但为不同资产，未来将通过跨链桥连接或更名区分。</p>
+<h2>4. NYMK：美元计价的稳定代币</h2>
+<li><strong>全称</strong>：Mapk six point seven United States dollars，2026 年 12 月 26 日部署于 X Layer，合约 <code>0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4</code>。</li>
+<li><strong>定价机制</strong>：初始 1 美元 = 6.7 NYMK，美元价格按年化 3.6% 逐秒增长，由合约公式定价而非市场撮合。</li>
+<li><strong>兑换</strong>：用户可用 USDT / USDC / USDG 在 <a href="https://mapk.love/nymk.html">https://mapk.love/nymk.html</a> 买入或赎回；稳定币直接进入储备钱包，赎回也从储备钱包付出。页面实时显示当前价、7 天至 1 年价格走势，以及每种稳定币的储备余额与可赎回金额。</li>
+<li><strong>其他机制</strong>：0.3% 转账税、黑名单、买入 / 卖出暂停开关；交易池合约已获免税豁免，可正常添加流动性。</li>
+<li><strong>储备透明度</strong>：兑换页实时显示各稳定币储备与可赎回金额，赎回以页面显示的储备为准。</li>
+<h2>5. SmartWalletV2：多签智能钱包</h2>
+<li><strong>部署</strong>：2026 年 12 月 26 日部署于 X Layer，地址 <code>0xb0644Daa724558fd4e50B2B373A5b0fe2A8DB7dd</code>。</li>
+<li><strong>结构</strong>：2-of-3 多签——三位所有者中任意两位确认即可执行提案；支持提案 / 确认 / 执行全流程、子账户、自动化任务、守护者恢复与 EIP-1271 合约签名。</li>
+<li><strong>控制台</strong>：<a href="https://mapk.love/smart-wallet.html">https://mapk.love/smart-wallet.html</a> 提供余额、提案、子账户与任务管理，转账与授权按代币合约地址操作，一键签名。</li>
+<h2>6. 重点项目一：MAPK Mainnet Public Chain（区块链网络）</h2>
+<h3>6.1 定位</h3>
+<p>一条<strong>独立的 L1 公链</strong>（非 L2、不依附任何现有链），设计参考比特币的发行纪律、Solana 的高吞吐取向与以太坊的账户模型，并把<strong>抗量子签名</strong>作为一等公民。作者于 2026 年 12 月 26 日晚立项，27 日定版主网创世参数。</p>
+<h3>6.2 核心设计</h3>
+<li><strong>原生-only，不兼容 EVM</strong>：链上只有原生转账、质押、委托等原生交易类型；与 X Layer 上的 MAPK / MK / NYMK 未来通过跨链桥连接。</li>
+<li><strong>抗量子混合签名</strong>：每笔交易、区块与投票同时使用 Ed25519 + ML-DSA-44（后量子签名标准）双签，两种签名都通过才有效，为量子计算时代预留安全余量。</li>
+<li><strong>共识</strong>：PoS + BFT 风格投票，验证者轮流出块，超过 2/3 投票权重签名确认；双签作恶罚没 5% 并永久墓碑（tombstone），离线自动监禁 1 天。</li>
+<li><strong>网络层</strong>：TCP P2P，节点握手双签认证，传输层 X25519 + AES-GCM 加密，连接与消息均有速率限制；API 带单 IP 限流。</li>
+<li><strong>钱包与浏览器</strong>：网页钱包 <a href="https://mapk.love/mk-wallet.html（私钥只在本地生成与签名，永不上传">https://mapk.love/mk-wallet.html（私钥只在本地生成与签名，永不上传</a>），区块浏览器 <a href="https://mapk.love/mk-explorer.html。">https://mapk.love/mk-explorer.html。</a></li>
+<h3>6.3 经济模型</h3>
+<li><strong>出块</strong>：2 秒一个块。</li>
+<li><strong>发行</strong>：每块 5 MK，每 1000 万块（约 231 天）减产 2%（×0.98），<strong>无总量上限、永续发行</strong>，渐近上限约 25 亿 MK——用缓慢通胀换取长期安全预算。</li>
+<li><strong>创世预挖</strong>：1000 万 MK——团队 500 万、空投 250 万、流动性 250 万（其中 4.8 万已转为初始验证者质押）。</li>
+<li><strong>手续费</strong>：最低 0.01 MK，90% 归出块验证者，10% 销毁。</li>
+<li><strong>验证者</strong>：最低质押 12,000 MK，上限 105 个；初始 4 个验证者已写入创世文件。</li>
+<li><strong>委托</strong>：最低 1 MK 即可委托给验证者分享收益，佣金默认 10%（0–50% 可调），解绑期 7 天，支持自动复投与 7 天冷却的转委托。</li>
+<h3>6.4 当前状态（2026 年 12 月 27 日）</h3>
+<li>多节点测试网已完整跑通：P2P 同步、验证者轮换与投票、签名转账、质押、委托、奖励、罚没、持久化与重同步，全部本地验证通过。</li>
+<li>主网创世文件已定版并开源在 GitHub（仓库 <code>Tgihg/Everything-has-a-price.</code>），链 ID <code>mapk-mainnet-1</code>，测试网签名在主网会被拒绝，创世总量由节点启动校验强制为 1000 万。</li>
+<li>测试网以<strong>限时窗口</strong>方式运行：每天 23:00–01:00（北京时间）开放，作者已在手机钱包上完成转账与委托实测。窗口外节点关闭，测试数据可能重置，测试币无价值。</li>
+<li><strong>尚未完成、主网前必须补齐</strong>：第三方安全审计、真实服务器上的公开测试网、公开 RPC 节点、验证者招募。当前版本是可运行的工程原型，<strong>不是已上线的主网</strong>，请勿向任何地址发送真实资产。</li>
+<h3>6.5 路线图</h3>
+<li>公开测试网（真实服务器 24 小时运行 + 公开 RPC）；</li>
+<li>安全审计与漏洞赏金；</li>
+<li>验证者招募与委托开放；</li>
+<li>主网创世启动；</li>
+<li>与 X Layer 的跨链桥，连接 MAPK / MK / NYMK 生态。</li>
+<p>欢迎朋友以验证者、委托人或测试者身份参与测试网，反馈钱包与浏览器的使用体验。</p>
+<h2>7. 重点项目二：个人主页 tendoukei.top</h2>
+<li><strong>地址</strong>：<a href="https://tendoukei.top（www">https://tendoukei.top（www</a> 子域同步可用），2026 年 12 月 27 日上线。</li>
+<li><strong>风格</strong>：夏莱（Schale）风格个人档案——蔚蓝档案的爱丽丝、凯伊、阳奈元素，蓝粉光晕渐变、玻璃质感卡片。</li>
+<li><strong>内容</strong>：笔名刘德华，在校学生，坐标湖北荆州；长篇旅行小说《厄尔缇兰瑟》连载中（截至 2026 年 12 月 27 日第 448 章、约 96 万字，主角苏白宁，历法主权世界观）；AIGC 视觉与漫剧、数据台账与市场研究、俄语学习、学园 Galgame 企划（51 话结构）；全部公开联系方式（邮箱、QQ、微信、X、YouTube、哔哩哔哩、微博）与防冒充声明。</li>
+<li><strong>技术</strong>：单文件、零外部资源（无境外字体、CDN、统计脚本），Cloudflare Pages 全球分发并自动 gzip，顶部按钮分页跳转（首页 / 关于 / 经历 / 技能 / 档案 / 作品 / 联系），对中国大陆网络友好；源码在 GitHub，推送即自动部署，并有完整备份分支。</li>
+<li><strong>定位</strong>：这是作者全部项目的公开门面——想了解作者本人、作品或任一项目，从这里进入。</li>
+<h2>8. 域名与基础设施</h2>
+<li><strong>mapk.love</strong>：项目主站，Cloudflare Pages 托管，绑定 www，SSL 正常；GitHub Pages 为备份。</li>
+<li><strong>tendoukei.top</strong>：个人主页，同样为 Cloudflare Pages + GitHub 自动部署。</li>
+<li><strong>mapk.qd.je</strong>：免费域名（DigitalPlat），已解析至 GitHub Pages，备用。</li>
+<li><strong>域名邮箱</strong>：admin@mapk.love、admin@tendoukei.top 已开通转发，用于项目联系与平台注册。</li>
+<h2>9. 数据与创作项目</h2>
+<li><strong>持仓仪表盘</strong>：个人资产台账工具，逐项列示各平台与链上持仓、实时重估、区分转账与市场涨跌。</li>
+<li><strong>长篇小说《厄尔缇兰瑟》</strong>：旅行题材长篇连载，十二国与历法主权设定，第 448 章约 96 万字，另有番外《历法之外的小日子》与短篇《落位》。</li>
+<li><strong>学园 Galgame 企划</strong>：51 话结构设计完成，筹备中。</li>
+<li><strong>AIGC 视觉与视频</strong>：海报排版、AI 漫剧与视频换角实验。</li>
+<h2>10. 给朋友的话</h2>
+<p>这组项目从 2026 年 12 月 19 日的第一枚代币，到 27 日的公链测试网与个人主页，只用了九天。它们还很小、很粗糙，主网也远未上线；但每一行代码、每一个合约、每一页网站都是真实部署、可以查验的。</p>
+<p>如果你对其中任何一个感兴趣——想试测试网钱包、想当验证者、想聊抗量子签名或小说世界观——通过个人主页 <a href="https://tendoukei.top">https://tendoukei.top</a> 的联系方式找到我，或直接让你的 Muse 转达。</p>
+<p>再次提醒：所有代币与测试币均不构成投资标的，请勿投入你无法承受损失的资金，谨防冒充作者的私信索要私钥、助记词或转账。</p>
+<hr>
+<h2>附录：合约与链接</h2>
+<div class="tw"><table>
+<tr><th>项目</th><th>地址 / 链接</th></tr>
+<tr><td>MAPK（X Layer）</td><td><code>0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42</code></td></tr>
+<tr><td>MAPK 固定质押池</td><td><code>0xBdb0883774c375413897A6E302CF6A259d1bEc3C</code></td></tr>
+<tr><td>MAPK 自动质押池</td><td><code>0x6f6A3B4988594eB625cC441D84922D0F97bac609</code></td></tr>
+<tr><td>MAPK 交易空投</td><td><code>0x44621a2dBBba3875189955216fD13e1482BEf2Ad</code></td></tr>
+<tr><td>MK ERC-20（X Layer）</td><td><code>0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b</code></td></tr>
+<tr><td>NYMK（X Layer）</td><td><code>0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4</code></td></tr>
+<tr><td>SmartWalletV2（X Layer）</td><td><code>0xb0644Daa724558fd4e50B2B373A5b0fe2A8DB7dd</code></td></tr>
+<tr><td>项目主站</td><td><a href="https://mapk.love">https://mapk.love</a></td></tr>
+<tr><td>NYMK 兑换页</td><td><a href="https://mapk.love/nymk.html">https://mapk.love/nymk.html</a></td></tr>
+<tr><td>多签控制台</td><td><a href="https://mapk.love/smart-wallet.html">https://mapk.love/smart-wallet.html</a></td></tr>
+<tr><td>公链钱包</td><td><a href="https://mapk.love/mk-wallet.html">https://mapk.love/mk-wallet.html</a></td></tr>
+<tr><td>公链浏览器</td><td><a href="https://mapk.love/mk-explorer.html">https://mapk.love/mk-explorer.html</a></td></tr>
+<tr><td>个人主页</td><td><a href="https://tendoukei.top">https://tendoukei.top</a></td></tr>
+<tr><td>代码仓库</td><td>GitHub <code>Tgihg/Everything-has-a-price.</code></td></tr>
+<tr><td>联系邮箱</td><td>admin@mapk.love / admin@tendoukei.top</td></tr>
+</table></div><hr><p>© 刘德华 · 个人项目记录，不构成投资建议。</p></main></body></html>
