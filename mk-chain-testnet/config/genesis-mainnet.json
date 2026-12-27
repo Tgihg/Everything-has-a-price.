@@ -1,9 +1,9 @@
 {
   "_comment": "MK 主网创世（2026-12-27 定版参数，预挖地址已填：团队500万/空投250万/流动性250万）。验证者占位符替换为真实混合公钥后才能启动。",
   "allocations_umk": {
-    "mapk16f3a33263da54a0ab8cebe5615d1075dd70fc9b2": 5000000000000,
-    "mapk1727f5299e32a8582ba494bf0132b16eff8623a32": 2500000000000,
-    "mapk1d9d704815e5f2eff8c3c954798fa8064c49decd5": 2500000000000
+    "mapk131422ce9ee12542bb61adf2e4bdc5a6f13729a38": 5000000000000,
+    "mapk1d10e9ad274fc4d411319693bd2b591d37ff400da": 2500000000000,
+    "mapk16620a9ca294dcbb5f3051c07a56726bf9cbe3333": 2500000000000
   },
   "chain_id": "mapk-mainnet-1",
   "chain_name": "MAPK Mainnet Public Chain",
