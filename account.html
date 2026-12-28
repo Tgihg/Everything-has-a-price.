@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MAPK 管理账户 · X Layer</title>
+<meta name="description" content="MAPK 管理账户：任何人可存入 MAPK、MK、NYMK，每人只能取出自己存入的部分。">
+<style>
+:root{--ivory:#f7f2e7;--paper:#fffdf6;--navy:#14264c;--navy2:#1d3a73;--gold:#c9a227;--gold2:#e7c65a;--ink:#1c2333;--muted:#6b7280;--line:#e5dcc4;--green:#1a7f4b;--red:#b3261e;--radius:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--ivory);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 64px}
+.topbar{display:flex;align-items:center;gap:12px;padding:6px 2px 18px}
+.coin{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f6e08a,var(--gold) 65%,#9a7a14);display:flex;align-items:center;justify-content:center;font-weight:800;color:#5c4703;font-size:15px;box-shadow:inset 0 0 0 3px #f3df9a,0 3px 8px rgba(0,0,0,.18);flex:none}
+.topbar h1{font-size:21px;margin:0;color:var(--navy);letter-spacing:.5px}
+.topbar p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:16px;box-shadow:0 2px 10px rgba(20,38,76,.05)}
+.hero{background:linear-gradient(160deg,var(--navy),var(--navy2));color:#fff;border:none}
+.hero .label{font-size:13px;color:#c8d4ee;letter-spacing:1px}
+.hero .total{font-size:42px;font-weight:800;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.hero .sub{font-size:13px;color:#c8d4ee}
+.hero .mine{margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.18);display:flex;justify-content:space-between;align-items:baseline}
+.hero .mine b{font-size:22px;font-variant-numeric:tabular-nums}
+.toggle{display:flex;gap:8px;margin:16px 0 4px}
+.toggle button{flex:1;padding:9px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#dbe4f7;font-size:14px;cursor:pointer}
+.toggle button.on{background:var(--gold2);border-color:var(--gold2);color:#4a3802;font-weight:700}
+#chart{width:100%;height:170px;display:block;margin-top:10px}
+.chart-note{font-size:11.5px;color:#9fb0d4;margin-top:6px}
+h2{font-size:17px;color:var(--navy);margin:0 0 14px}
+.token{padding:14px 0;border-bottom:1px solid var(--line)}
+.token:last-child{border-bottom:none;padding-bottom:2px}
+.token-head{display:flex;justify-content:space-between;align-items:baseline}
+.token-head .sym{font-size:18px;font-weight:800;color:var(--navy)}
+.token-head .val{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.token .meta{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.7;font-variant-numeric:tabular-nums;word-break:break-all}
+.bar{height:8px;background:#eee5cb;border-radius:99px;margin-top:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2));border-radius:99px}
+.seg{display:flex;gap:8px;margin-bottom:14px}
+.seg button{flex:1;padding:11px 4px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
+.seg button.on{border-color:var(--navy);color:var(--navy);background:#eef2fb}
+.amount-row{display:flex;gap:8px}
+.amount-row input{flex:1;min-width:0;padding:13px 14px;font-size:17px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font-variant-numeric:tabular-nums}
+.amount-row button{padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:700;color:var(--navy);cursor:pointer}
+.bal-line{font-size:12.5px;color:var(--muted);margin:10px 2px 14px;line-height:1.8;font-variant-numeric:tabular-nums}
+.btn{display:block;width:100%;padding:15px;border:none;border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;margin-top:10px}
+.btn-navy{background:var(--navy);color:#fff}
+.btn-gold{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#4a3802}
+.btn-ghost{background:#fff;border:1.5px solid var(--navy);color:var(--navy)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.status{font-size:13.5px;line-height:1.7;margin-top:12px;word-break:break-all}
+.status a{color:var(--navy2);font-weight:700}
+.warn{background:#fdf3e3;border:1px solid #ecd9ae;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.75;color:#6d5510;margin-bottom:12px}
+.ok{background:#e9f6ee;border:1px solid #bfe3cd;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.75;color:#14532d;margin-bottom:12px}
+.rec{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.rec:last-child{border-bottom:none}
+.rec .who{color:var(--muted);font-size:12px;margin-top:2px;word-break:break-all}
+.rec .amt{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.plus{color:var(--green)}.minus{color:var(--red)}
+.rules{font-size:13.5px;line-height:1.9;color:#3c4457;padding-left:18px;margin:0}
+.addr{font-size:12px;color:var(--muted);word-break:break-all;line-height:1.8}
+.footer{text-align:center;font-size:12px;color:var(--muted);line-height:1.9;margin-top:8px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="coin">MK</div>
+    <div>
+      <h1>MAPK 管理账户</h1>
+      <p>X Layer 公开账户 · 任何人可存 · 每人只能取自己的</p>
+    </div>
+  </div>
+
+  <div class="card hero">
+    <div class="label">账户总价值（美元）</div>
+    <div class="total" id="totalUsd">—</div>
+    <div class="sub" id="totalNote">正在读取链上数据…</div>
+    <div class="mine"><span>我的账户价值</span><b id="myUsd">未连接钱包</b></div>
+    <div class="toggle">
+      <button id="tgAll" class="on">全部资金曲线</button>
+      <button id="tgMine">我的资金曲线</button>
+    </div>
+    <canvas id="chart"></canvas>
+    <div class="chart-note" id="chartNote">曲线按当前价格回算历史持仓数量，价格变化本身不计入曲线。</div>
+  </div>
+
+  <div class="card">
+    <h2>仓位</h2>
+    <div id="positions"><p class="addr">读取中…</p></div>
+  </div>
+
+  <div class="card" id="deployCard">
+    <h2>部署账户合约</h2>
+    <div class="warn">合约尚未部署。部署者用自己的钱包签名部署，合约固定支持 MAPK、MK、NYMK 三种代币，之后不能增删、不能升级。部署者不能动用任何用户存入的资金，只能暂停新存入（取款永远可取）和救援误转入的未记账代币。</div>
+    <p class="addr" id="deployInfo">连接钱包后显示部署地址、网络和 OKB 余额。</p>
+    <button class="btn btn-gold" id="deployBtn" disabled>部署 MAPK 管理账户合约</button>
+    <div class="status" id="deployStatus"></div>
+  </div>
+
+  <div class="card hidden" id="setupCard">
+    <h2>部署后设置（仅部署者）</h2>
+    <div id="setupBody"></div>
+  </div>
+
+  <div class="card">
+    <h2>转入 / 转出</h2>
+    <div class="seg" id="tokenSeg"></div>
+    <div class="amount-row">
+      <input id="amount" inputmode="decimal" placeholder="数量">
+      <button id="maxBtn">全部</button>
+    </div>
+    <div class="bal-line" id="balLine">连接钱包后显示你的钱包余额和账户余额。</div>
+    <button class="btn btn-navy" id="connectBtn">连接钱包</button>
+    <button class="btn btn-gold hidden" id="depositBtn">转入账户</button>
+    <button class="btn btn-ghost hidden" id="withdrawBtn">转出到钱包</button>
+    <div class="status" id="txStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>转入 / 转出记录</h2>
+    <div id="records"><p class="addr">暂无记录。</p></div>
+  </div>
+
+  <div class="card">
+    <h2>账户规则</h2>
+    <ul class="rules">
+      <li>任何人都可以把 MAPK、MK、NYMK 转入账户，<b>每人只能取出自己存入的部分</b>。</li>
+      <li>部署者不能转走用户的资金：只能暂停新的存入（取款永远不受影响），以及救援直接误转入合约、未记账的代币。</li>
+      <li>存入按<b>实际到账数量</b>记账。直接向合约地址转账不会记账，请用本页的「转入账户」。</li>
+      <li>MAPK、MK 按流动性池价格折算美元；池子很薄时价格可能接近 0 或大幅波动，页面会标明池子规模。NYMK 按其合约公式价折算，实际赎回取决于 NYMK 储备。</li>
+      <li>合约不可升级，受支持代币部署时固定。</li>
+    </ul>
+    <p class="addr" id="vaultAddr"></p>
+  </div>
+
+  <div class="footer">MAPK 管理账户 · X Layer（Chain ID 196）<br>签名只在你自己的钱包里完成，本页不接触私钥。</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+(function(){
+"use strict";
+var TOKENS=[
+ {sym:"MAPK",name:"MAPK",addr:"0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42",kind:"pool"},
+ {sym:"MK",name:"MAPK Integrated Token",addr:"0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b",kind:"pool"},
+ {sym:"NYMK",name:"Mapk six point seven United States dollars",addr:"0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4",kind:"formula"}
+];
+var DEFAULT_VAULT=""; /* 部署后填入正式地址 */
+var DEFAULT_DEPLOY_BLOCK=0;
+var CHAIN_ID=196, RPC="https://rpc.xlayer.tech";
+var BYTECODE="0x6080604052600160065534801561001557600080fd5b506040516117b63803806117b683398101604081905261003491610240565b6000815111801561004757506010815111155b61008a5760405162461bcd60e51b815260206004820152600f60248201526e189859081d1bdad95b8818dbdd5b9d608a1b60448201526064015b60405180910390fd5b600080546001600160a01b031916331781555b81518110156101da5760008282815181106100ba576100ba61030f565b6020026020010151905060006001600160a01b0316816001600160a01b0316036101135760405162461bcd60e51b815260206004820152600a6024820152693d32b937903a37b5b2b760b11b6044820152606401610081565b6001600160a01b03811660009081526003602052604090205460ff161561016e5760405162461bcd60e51b815260206004820152600f60248201526e323ab83634b1b0ba32903a37b5b2b760891b6044820152606401610081565b6001600160a01b03166000818152600360205260408120805460ff1916600190811790915560028054808301825592527f405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5ace90910180546001600160a01b0319169092179091550161009d565b5060405133906000907f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0908290a350610325565b634e487b7160e01b600052604160045260246000fd5b80516001600160a01b038116811461023b57600080fd5b919050565b60006020828403121561025257600080fd5b81516001600160401b0381111561026857600080fd5b8201601f8101841361027957600080fd5b80516001600160401b038111156102925761029261020e565b604051600582901b90603f8201601f191681016001600160401b03811182821017156102c0576102c061020e565b6040529182526020818401810192908101878411156102de57600080fd5b6020850194505b83851015610304576102f685610224565b8152602094850194016102e5565b509695505050505050565b634e487b7160e01b600052603260045260246000fd5b611482806103346000396000f3fe6080604052600436106100f75760003560e01c8063887bdcfc1161008a578063e30c397811610059578063e30c3978146102ed578063f2fde38b1461030d578063f3fef3a31461032d578063fa09e6301461034d57600080fd5b8063887bdcfc146102535780638da5cb5b1461028b578063b002249d146102ab578063cb60477c146102cd57600080fd5b80634f129c53116100c65780634f129c53146101b057806360da3e83146101f05780636e02d2241461021157806379ba50971461023e57600080fd5b80631291f79d146101035780631c481e2d146101255780632b60c8221461014557806347e7ef241461018257600080fd5b366100fe57005b600080fd5b34801561010f57600080fd5b5061012361011e3660046111be565b61036d565b005b34801561013157600080fd5b506101236101403660046111f9565b610539565b34801561015157600080fd5b5061016561016036600461121d565b6105bb565b6040516001600160a01b0390911681526020015b60405180910390f35b34801561018e57600080fd5b506101a261019d3660046111be565b6105e5565b604051908152602001610179565b3480156101bc57600080fd5b506101e06101cb366004611236565b60036020526000908152604090205460ff1681565b6040519015158152602001610179565b3480156101fc57600080fd5b506001546101e090600160a01b900460ff1681565b34801561021d57600080fd5b506101a261022c366004611236565b60056020526000908152604090205481565b34801561024a57600080fd5b5061012361089b565b34801561025f57600080fd5b506101a261026e366004611251565b600460209081526000928352604080842090915290825290205481565b34801561029757600080fd5b50600054610165906001600160a01b031681565b3480156102b757600080fd5b506102c0610941565b6040516101799190611284565b3480156102d957600080fd5b506101236102e83660046112d0565b6109a3565b3480156102f957600080fd5b50600154610165906001600160a01b031681565b34801561031957600080fd5b50610123610328366004611236565b610bcf565b34801561033957600080fd5b506101236103483660046111be565b610c8d565b34801561035957600080fd5b506101a2610368366004611236565b610e1a565b6000546001600160a01b031633146103a05760405162461bcd60e51b81526004016103979061130d565b60405180910390fd5b6006546001146103c25760405162461bcd60e51b815260040161039790611330565b60026006556001600160a01b0382166104075760405162461bcd60e51b81526020600482015260076024820152667a65726f20746f60c81b6044820152606401610397565b6000811180156104175750478111155b6104505760405162461bcd60e51b815260206004820152600a60248201526918985908185b5bdd5b9d60b21b6044820152606401610397565b6000826001600160a01b03168260405160006040518083038185875af1925050503d806000811461049d576040519150601f19603f3d011682016040523d82523d6000602084013e6104a2565b606091505b50509050806104ec5760405162461bcd60e51b81526020600482015260166024820152751b985d1a5d99481d1c985b9cd9995c8819985a5b195960521b6044820152606401610397565b826001600160a01b03167fe3eb98b7fe2a0c1d490b92af73eeae611e9b00ab3c3f70b20bd7bb43f67a0f438360405161052791815260200190565b60405180910390a25050600160065550565b6000546001600160a01b031633146105635760405162461bcd60e51b81526004016103979061130d565b60018054821515600160a01b0260ff60a01b199091161790556040517f9cc2044889457670dcf1b4f002e64d84b8507017b30f77aab31d88416a23c4cd906105b090831515815260200190565b60405180910390a150565b600281815481106105cb57600080fd5b6000918252602090912001546001600160a01b0316905081565b60006006546001146106095760405162461bcd60e51b815260040161039790611330565b6002600655600154600160a01b900460ff161561065a5760405162461bcd60e51b815260206004820152600f60248201526e19195c1bdcda5d1cc81c185d5cd959608a1b6044820152606401610397565b6001600160a01b03831660009081526003602052604090205460ff166106925760405162461bcd60e51b815260040161039790611353565b600082116106b25760405162461bcd60e51b815260040161039790611380565b6040516370a0823160e01b81523060048201526000906001600160a01b038516906370a0823190602401602060405180830381865afa1580156106f9573d6000803e3d6000fd5b505050506040513d601f19601f8201168201806040525081019061071d91906113a5565b905061072b84333086610f7b565b6040516370a0823160e01b815230600482015281906001600160a01b038616906370a0823190602401602060405180830381865afa158015610771573d6000803e3d6000fd5b505050506040513d601f19601f8201168201806040525081019061079591906113a5565b61079f91906113d4565b9150600082116107e45760405162461bcd60e51b815260206004820152601060248201526f1b9bdd1a1a5b99c81c9958d95a5d995960821b6044820152606401610397565b3360009081526004602090815260408083206001600160a01b0388168452909152812080548492906108179084906113ed565b90915550506001600160a01b038416600090815260056020526040812080548492906108449084906113ed565b909155505060408051848152602081018490526001600160a01b0386169133917ff5681f9d0db1b911ac18ee83d515a1cf1051853a9eae418316a2fdf7dea427c5910160405180910390a350600160065592915050565b6001546001600160a01b031633146108e95760405162461bcd60e51b81526020600482015260116024820152703737ba103832b73234b7339037bbb732b960791b6044820152606401610397565b6000805460405133926001600160a01b03909216917f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e091a3600080546001600160a01b03199081163317909155600180549091169055565b6060600280548060200260200160405190810160405280929190818152602001828054801561099957602002820191906000526020600020905b81546001600160a01b0316815260019091019060200180831161097b575b5050505050905090565b6000546001600160a01b031633146109cd5760405162461bcd60e51b81526004016103979061130d565b6006546001146109ef5760405162461bcd60e51b815260040161039790611330565b60026006556001600160a01b038216610a345760405162461bcd60e51b81526020600482015260076024820152667a65726f20746f60c81b6044820152606401610397565b60008111610a545760405162461bcd60e51b815260040161039790611380565b6040516370a0823160e01b81523060048201526000906001600160a01b038516906370a0823190602401602060405180830381865afa158015610a9b573d6000803e3d6000fd5b505050506040513d601f19601f82011682018060405250810190610abf91906113a5565b6001600160a01b0385166000908152600360205260408120549192509060ff16610aea576000610b04565b6001600160a01b0385166000908152600560205260409020545b9050808210158015610b1f5750610b1b81836113d4565b8311155b610b6b5760405162461bcd60e51b815260206004820152601960248201527f6578636565647320756e637265646974656420657863657373000000000000006044820152606401610397565b610b76858585611095565b836001600160a01b0316856001600160a01b03167f74f603fb464a7177372afe9b800015416c6089058a9bb9317ac0234bf8c0bae685604051610bbb91815260200190565b60405180910390a350506001600655505050565b6000546001600160a01b03163314610bf95760405162461bcd60e51b81526004016103979061130d565b6001600160a01b038116610c3c5760405162461bcd60e51b815260206004820152600a6024820152693d32b9379037bbb732b960b11b6044820152606401610397565b600180546001600160a01b0319166001600160a01b0383811691821790925560008054604051929316917f38d16b8cac22d99fc7c124b9cd0de2d3fa1faef420bfe791d8c362d765e227009190a350565b600654600114610caf5760405162461bcd60e51b815260040161039790611330565b60026006556001600160a01b03821660009081526003602052604090205460ff16610cec5760405162461bcd60e51b815260040161039790611353565b60008111610d0c5760405162461bcd60e51b815260040161039790611380565b3360009081526004602090815260408083206001600160a01b038616845290915290205481811015610d775760405162461bcd60e51b8152602060048201526014602482015273696e73756666696369656e742062616c616e636560601b6044820152606401610397565b610d8182826113d4565b3360009081526004602090815260408083206001600160a01b0388168452825280832093909355600590529081208054849290610dbf9084906113d4565b90915550610dd09050833384611095565b6040518281526001600160a01b0384169033907fd1c19fbcd4551a5edfb66d43d2e337c04837afda3482b42bdf569a8fccdae5fb9060200160405180910390a35050600160065550565b6000600654600114610e3e5760405162461bcd60e51b815260040161039790611330565b60026006556001600160a01b03821660009081526003602052604090205460ff16610e7b5760405162461bcd60e51b815260040161039790611353565b503360009081526004602090815260408083206001600160a01b038516845290915290205480610ee35760405162461bcd60e51b81526020600482015260136024820152726e6f7468696e6720746f20776974686472617760681b6044820152606401610397565b3360009081526004602090815260408083206001600160a01b03861684528252808320839055600590915281208054839290610f209084906113d4565b90915550610f319050823383611095565b6040518181526001600160a01b0383169033907fd1c19fbcd4551a5edfb66d43d2e337c04837afda3482b42bdf569a8fccdae5fb9060200160405180910390a36001600655919050565b604080516001600160a01b0385811660248301528481166044830152606480830185905283518084039091018152608490920183526020820180516001600160e01b03166323b872dd60e01b1790529151600092839290881691610fdf9190611400565b6000604051808303816000865af19150503d806000811461101c576040519150601f19603f3d011682016040523d82523d6000602084013e611021565b606091505b509150915081801561104b57508051158061104b57508080602001905181019061104b919061142f565b61108d5760405162461bcd60e51b81526020600482015260136024820152721d1c985b9cd9995c919c9bdb4819985a5b1959606a1b6044820152606401610397565b505050505050565b604080516001600160a01b038481166024830152604480830185905283518084039091018152606490920183526020820180516001600160e01b031663a9059cbb60e01b17905291516000928392908716916110f19190611400565b6000604051808303816000865af19150503d806000811461112e576040519150601f19603f3d011682016040523d82523d6000602084013e611133565b606091505b509150915081801561115d57508051158061115d57508080602001905181019061115d919061142f565b61119b5760405162461bcd60e51b815260206004820152600f60248201526e1d1c985b9cd9995c8819985a5b1959608a1b6044820152606401610397565b5050505050565b80356001600160a01b03811681146111b957600080fd5b919050565b600080604083850312156111d157600080fd5b6111da836111a2565b946020939093013593505050565b80151581146111f657600080fd5b50565b60006020828403121561120b57600080fd5b8135611216816111e8565b9392505050565b60006020828403121561122f57600080fd5b5035919050565b60006020828403121561124857600080fd5b611216826111a2565b6000806040838503121561126457600080fd5b61126d836111a2565b915061127b602084016111a2565b90509250929050565b602080825282518282018190526000918401906040840190835b818110156112c55783516001600160a01b031683526020938401939092019160010161129e565b509095945050505050565b6000806000606084860312156112e557600080fd5b6112ee846111a2565b92506112fc602085016111a2565b929592945050506040919091013590565b6020808252600990820152683737ba1037bbb732b960b91b604082015260600190565b6020808252600990820152681c99595b9d1c985b9d60ba1b604082015260600190565b6020808252601390820152721d1bdad95b881b9bdd081cdd5c1c1bdc9d1959606a1b604082015260600190565b6020808252600b908201526a1e995c9bc8185b5bdd5b9d60aa1b604082015260600190565b6000602082840312156113b757600080fd5b5051919050565b634e487b7160e01b600052601160045260246000fd5b818103818111156113e7576113e76113be565b92915050565b808201808211156113e7576113e76113be565b6000825160005b818110156114215760208186018101518583015201611407565b506000920191825250919050565b60006020828403121561144157600080fd5b8151611216816111e856fea2646970667358221220a773a26d9d5743be4ca0956c13bb1aee8fcb77e892f8bb48980f5acfe0093d1964736f6c634300081c0033";
+var VAULT_ABI=[
+ "constructor(address[] tokens)",
+ "function owner() view returns (address)",
+ "function depositsPaused() view returns (bool)",
+ "function accountBalance(address,address) view returns (uint256)",
+ "function totalCredited(address) view returns (uint256)",
+ "function deposit(address token,uint256 amount) returns (uint256)",
+ "function withdraw(address token,uint256 amount)",
+ "function withdrawAll(address token) returns (uint256)",
+ "event Deposited(address indexed user,address indexed token,uint256 requested,uint256 received)",
+ "event Withdrawn(address indexed user,address indexed token,uint256 amount)"
+];
+var ERC20_ABI=[
+ "function balanceOf(address) view returns (uint256)",
+ "function allowance(address,address) view returns (uint256)",
+ "function approve(address,uint256) returns (bool)",
+ "function whitelist(address) view returns (bool)",
+ "function setWhitelist(address,bool)",
+ "function taxExempt(address) view returns (bool)",
+ "function setTaxExempt(address,bool)",
+ "function currentPrice() view returns (uint256)"
+];
+function $(id){return document.getElementById(id);}
+function short(a){return a?a.slice(0,6)+"…"+a.slice(-4):"";}
+function fmtQty(x){if(x===null||x===undefined)return "—";if(x===0)return "0";if(Math.abs(x)>=1000)return x.toLocaleString("en-US",{maximumFractionDigits:2});if(Math.abs(x)>=1)return x.toLocaleString("en-US",{maximumFractionDigits:4});return x.toPrecision(4);}
+function fmtUsd(x){if(x===null||x===undefined||isNaN(x))return "—";if(x!==0&&Math.abs(x)<0.01)return "$"+x.toPrecision(3);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtPrice(x){if(x===null||x===undefined)return "暂无报价";if(x>=0.01)return "$"+x.toLocaleString("en-US",{maximumFractionDigits:6});return "$"+x.toPrecision(3);}
+if(!window.ethers){$("totalNote").textContent="页面组件加载失败，请刷新或换网络后重试。";return;}
+var ethers=window.ethers;
+var readProvider=new ethers.JsonRpcProvider(RPC,CHAIN_ID);
+var vault=(new URLSearchParams(location.search).get("vault")||localStorage.getItem("mapkAccountVault")||DEFAULT_VAULT||"").trim();
+var deployBlock=parseInt(localStorage.getItem("mapkAccountDeployBlock")||"0",10)||DEFAULT_DEPLOY_BLOCK;
+var account=null, signer=null, browserProvider=null;
+var prices={}, totals={}, mine={}, walletBal={}, eventsCache=[], curveMode="all", selToken=0, vaultOwner=null, depositsPaused=false;
+var mkReady=null, nymkReady=null;
+
+TOKENS.forEach(function(t,i){
+  var b=document.createElement("button");b.textContent=t.sym;if(i===0)b.className="on";
+  b.onclick=function(){selToken=i;Array.prototype.forEach.call($("tokenSeg").children,function(c,j){c.className=j===i?"on":"";});renderBalLine();};
+  $("tokenSeg").appendChild(b);
+});
+
+function vaultContract(runner){return new ethers.Contract(vault,VAULT_ABI,runner||readProvider);}
+function tokenContract(t,runner){return new ethers.Contract(t.addr,ERC20_ABI,runner||readProvider);}
+
+async function fetchPoolPrice(t){
+  var urls=["https://api.dexscreener.com/tokens/v1/xlayer/"+t.addr,
+            "https://api.dexscreener.com/latest/dex/tokens/"+t.addr];
+  for(var u=0;u<urls.length;u++){
+    try{
+      var r=await fetch(urls[u]);if(!r.ok)continue;
+      var j=await r.json();var pairs=Array.isArray(j)?j:(j.pairs||[]);
+      pairs=pairs.filter(function(p){return p.chainId==="xlayer"&&p.baseToken&&p.baseToken.address.toLowerCase()===t.addr.toLowerCase()&&p.priceUsd;});
+      if(!pairs.length)continue;
+      pairs.sort(function(a,b){return ((b.liquidity&&b.liquidity.usd)||0)-((a.liquidity&&a.liquidity.usd)||0);});
+      var p=pairs[0];
+      return {usd:parseFloat(p.priceUsd),source:"流动性池 "+(p.dexId||"DEX")+" · 池子 "+fmtUsd(p.liquidity&&p.liquidity.usd),liq:(p.liquidity&&p.liquidity.usd)||0};
+    }catch(e){}
+  }
+  return {usd:null,source:"暂无流动性池报价",liq:0};
+}
+async function fetchPrices(){
+  for(var i=0;i<TOKENS.length;i++){
+    var t=TOKENS[i];
+    if(t.kind==="formula"){
+      try{var p=await tokenContract(t).currentPrice();prices[t.sym]={usd:parseFloat(ethers.formatEther(p)),source:"NYMK 合约公式价（赎回取决于储备）",liq:null};}
+      catch(e){prices[t.sym]={usd:null,source:"合约价读取失败",liq:null};}
+    }else{prices[t.sym]=await fetchPoolPrice(t);}
+  }
+}
+async function refresh(){
+  await fetchPrices();
+  if(vault&&ethers.isAddress(vault)){
+    $("deployCard").classList.add("hidden");
+    $("vaultAddr").innerHTML="账户合约："+vault+'<br><a href="https://www.oklink.com/x-layer/address/'+vault+'" target="_blank" rel="noopener">在 OKLink 查看合约</a>';
+    var v=vaultContract();
+    try{
+      vaultOwner=await v.owner();depositsPaused=await v.depositsPaused();
+      for(var i=0;i<TOKENS.length;i++){
+        var t=TOKENS[i];
+        totals[t.sym]=parseFloat(ethers.formatEther(await v.totalCredited(t.addr)));
+        if(account){
+          mine[t.sym]=parseFloat(ethers.formatEther(await v.accountBalance(account,t.addr)));
+          walletBal[t.sym]=parseFloat(ethers.formatEther(await tokenContract(t).balanceOf(account)));
+        }
+      }
+      mkReady=await tokenContract(TOKENS[1]).whitelist(vault);
+      nymkReady=await tokenContract(TOKENS[2]).taxExempt(vault);
+    }catch(e){$("totalNote").textContent="合约读取失败："+(e.shortMessage||e.message);}
+    await loadEvents();
+  }else{
+    TOKENS.forEach(function(t){totals[t.sym]=0;});
+    $("vaultAddr").textContent="账户合约尚未部署。";
+  }
+  render();
+}
+async function loadEvents(){
+  if(!vault)return;
+  try{
+    var v=vaultContract();var latest=await readProvider.getBlockNumber();
+    var from=deployBlock>0?deployBlock:Math.max(0,latest-300000);
+    var deps=[],wds=[],CH=20000;
+    for(var s=from;s<=latest;s+=CH){
+      var e=Math.min(latest,s+CH-1);
+      deps=deps.concat(await v.queryFilter(v.filters.Deposited(),s,e));
+      wds=wds.concat(await v.queryFilter(v.filters.Withdrawn(),s,e));
+    }
+    eventsCache=[];
+    deps.forEach(function(ev){eventsCache.push({type:"in",user:ev.args[0],token:ev.args[1],qty:parseFloat(ethers.formatEther(ev.args[3])),block:ev.blockNumber,hash:ev.transactionHash});});
+    wds.forEach(function(ev){eventsCache.push({type:"out",user:ev.args[0],token:ev.args[1],qty:parseFloat(ethers.formatEther(ev.args[2])),block:ev.blockNumber,hash:ev.transactionHash});});
+    eventsCache.sort(function(a,b){return a.block-b.block;});
+  }catch(e){eventsCache=[];}
+}
+function valueOf(qtyMap){
+  var sum=0,known=true;
+  TOKENS.forEach(function(t){var p=prices[t.sym];if(p&&p.usd!==null)sum+=(qtyMap[t.sym]||0)*p.usd;else if((qtyMap[t.sym]||0)>0)known=false;});
+  return {usd:sum,complete:known};
+}
+function render(){
+  var tv=valueOf(totals);
+  $("totalUsd").textContent=vault?fmtUsd(tv.usd):"$0.00";
+  $("totalNote").textContent=!vault?"合约部署后开始记账":(depositsPaused?"存入已暂停 · 取款正常":"")+(tv.complete?"":"部分代币暂无流动性报价，未计入总价值");
+  if(account){$("myUsd").textContent=fmtUsd(valueOf(mine).usd);}
+  var html="";
+  TOKENS.forEach(function(t){
+    var p=prices[t.sym]||{usd:null,source:""};
+    var val=p.usd!==null?(totals[t.sym]||0)*p.usd:null;
+    var share=tv.usd>0&&val!==null?Math.min(100,val/tv.usd*100):0;
+    html+='<div class="token"><div class="token-head"><span class="sym">'+t.sym+'</span><span class="val">'+fmtUsd(val)+'</span></div>'
+      +'<div class="meta">账户总量 '+fmtQty(totals[t.sym]||0)+' '+t.sym+(account?' · 我的 '+fmtQty(mine[t.sym]||0):"")
+      +'<br>单价 '+fmtPrice(p.usd)+' · '+p.source+'<br>'+t.addr+'</div>'
+      +'<div class="bar"><i style="width:'+share.toFixed(1)+'%"></i></div></div>';
+  });
+  $("positions").innerHTML=html;
+  renderBalLine();renderRecords();drawChart();renderSetup();
+}
+function renderBalLine(){
+  var t=TOKENS[selToken];var extra="";
+  if(t.sym==="MK"&&vault&&mkReady===false)extra="<br>MK 尚未把本账户加入白名单，暂时不能存取，等部署者完成下方设置。";
+  if(t.sym==="NYMK"&&vault&&nymkReady===false)extra="<br>NYMK 尚未对本账户免税，存取会被扣 0.3% 税。";
+  $("balLine").innerHTML=account
+    ?("钱包余额 "+fmtQty(walletBal[t.sym]||0)+" "+t.sym+" · 账户余额 "+fmtQty(mine[t.sym]||0)+" "+t.sym+extra)
+    :"连接钱包后显示你的钱包余额和账户余额。";
+}
+function renderRecords(){
+  if(!eventsCache.length){$("records").innerHTML='<p class="addr">暂无记录。</p>';return;}
+  var symByAddr={};TOKENS.forEach(function(t){symByAddr[t.addr.toLowerCase()]=t.sym;});
+  $("records").innerHTML=eventsCache.slice(-20).reverse().map(function(ev){
+    var sym=symByAddr[ev.token.toLowerCase()]||short(ev.token);
+    return '<div class="rec"><div><b>'+(ev.type==="in"?"转入":"转出")+" "+sym+'</b><div class="who">'+short(ev.user)+" · 区块 "+ev.block+'</div></div>'
+      +'<div class="amt '+(ev.type==="in"?"plus":"minus")+'">'+(ev.type==="in"?"+":"−")+fmtQty(ev.qty)+"</div></div>";
+  }).join("");
+}
+function curvePoints(){
+  var qty={};TOKENS.forEach(function(t){qty[t.sym]=0;});
+  var symByAddr={};TOKENS.forEach(function(t){symByAddr[t.addr.toLowerCase()]=t.sym;});
+  var pts=[{block:deployBlock||0,usd:0}];
+  eventsCache.forEach(function(ev){
+    if(curveMode==="mine"&&(!account||ev.user.toLowerCase()!==account.toLowerCase()))return;
+    var sym=symByAddr[ev.token.toLowerCase()];if(!sym)return;
+    qty[sym]+=(ev.type==="in"?ev.qty:-ev.qty);
+    pts.push({block:ev.block,usd:valueOf(qty).usd});
+  });
+  pts.push({block:pts[pts.length-1].block+1,usd:valueOf(curveMode==="mine"?mine:totals).usd});
+  return pts;
+}
+function drawChart(){
+  var c=$("chart"),dpr=window.devicePixelRatio||1;
+  var w=c.clientWidth,h=c.clientHeight;if(!w)return;
+  c.width=w*dpr;c.height=h*dpr;
+  var ctx=c.getContext("2d");ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+  var pts=curvePoints();
+  var max=Math.max.apply(null,pts.map(function(p){return p.usd;}).concat([0.000001]));
+  var pad=8;
+  ctx.beginPath();
+  pts.forEach(function(p,i){
+    var x=pad+(w-2*pad)*(pts.length===1?0:i/(pts.length-1));
+    var y=h-14-(h-34)*(p.usd/max);
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle="#e7c65a";ctx.lineWidth=2.5;ctx.stroke();
+  ctx.lineTo(w-pad,h-6);ctx.lineTo(pad,h-6);ctx.closePath();
+  ctx.fillStyle="rgba(231,198,90,.18)";ctx.fill();
+  ctx.fillStyle="#c8d4ee";ctx.font="11px sans-serif";
+  ctx.fillText("最高 "+fmtUsd(max),pad,12);
+  ctx.fillText("现在 "+fmtUsd(pts[pts.length-1].usd),Math.max(pad,w-110),12);
+}
+$("tgAll").onclick=function(){curveMode="all";$("tgAll").className="on";$("tgMine").className="";drawChart();};
+$("tgMine").onclick=function(){curveMode="mine";$("tgMine").className="on";$("tgAll").className="";drawChart();};
+window.addEventListener("resize",drawChart);
+
+function renderSetup(){
+  if(!vault||!account||!vaultOwner||account.toLowerCase()!==vaultOwner.toLowerCase()){$("setupCard").classList.add("hidden");return;}
+  $("setupCard").classList.remove("hidden");
+  var html="";
+  if(mkReady===false){
+    html+='<div class="warn">MK 还没把本账户加入白名单：现在普通用户存取 MK 会被 MK 合约拒绝。加入白名单后，任何人可通过本账户存取 MK 且免 MK 转账费；这不会开放 MK 的池子交易。</div>'
+      +'<button class="btn btn-navy" id="mkSetupBtn">把账户加入 MK 白名单</button>';
+  }else if(mkReady===true){html+='<div class="ok">MK 白名单已设置，MK 可正常存取且免转账费。</div>';}
+  if(nymkReady===false){
+    html+='<div class="warn">NYMK 还没对本账户免税：存取会被扣 0.3% 税。设为免税后存取全额到账。</div>'
+      +'<button class="btn btn-navy" id="nymkSetupBtn">把账户设为 NYMK 免税</button>';
+  }else if(nymkReady===true){html+='<div class="ok">NYMK 免税已设置。</div>';}
+  html+='<div class="status" id="setupStatus"></div>';
+  $("setupBody").innerHTML=html;
+  var b1=$("mkSetupBtn");if(b1)b1.onclick=function(){setupTx(tokenContract(TOKENS[1],signer).setWhitelist(vault,true),"MK 白名单");};
+  var b2=$("nymkSetupBtn");if(b2)b2.onclick=function(){setupTx(tokenContract(TOKENS[2],signer).setTaxExempt(vault,true),"NYMK 免税");};
+}
+async function setupTx(promise,label){
+  var st=$("setupStatus");
+  try{st.textContent="请在钱包确认 "+label+"…";var tx=await promise;st.innerHTML="已发送，等待确认… "+txLink(tx.hash);await tx.wait();st.textContent=label+" 设置完成。";await refresh();}
+  catch(e){st.textContent=label+" 失败："+errText(e);}
+}
+function txLink(h){return '<a href="https://www.oklink.com/x-layer/tx/'+h+'" target="_blank" rel="noopener">查看交易</a>';}
+function errText(e){return (e&&(e.shortMessage||e.reason||e.message)||"未知错误").slice(0,200);}
+
+async function detectProvider(){
+  for(var i=0;i<15;i++){
+    if(window.okxwallet&&window.okxwallet.ethereum)return window.okxwallet.ethereum;
+    if(window.ethereum)return window.ethereum;
+    await new Promise(function(r){setTimeout(r,200);});
+  }
+  return null;
+}
+async function connect(){
+  var eth=await detectProvider();
+  if(!eth){$("txStatus").textContent="没检测到钱包。请在欧易钱包等钱包 App 的浏览器里打开本页。";return false;}
+  try{
+    browserProvider=new ethers.BrowserProvider(eth);
+    var accounts=await eth.request({method:"eth_requestAccounts"});
+    account=accounts[0];
+    var net=await browserProvider.getNetwork();
+    if(Number(net.chainId)!==CHAIN_ID){
+      try{await eth.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xc4"}]});}
+      catch(e){
+        await eth.request({method:"wallet_addEthereumChain",params:[{chainId:"0xc4",chainName:"X Layer",nativeCurrency:{name:"OKB",symbol:"OKB",decimals:18},rpcUrls:[RPC],blockExplorerUrls:["https://www.oklink.com/x-layer"]}]});
+      }
+      browserProvider=new ethers.BrowserProvider(eth);
+    }
+    signer=await browserProvider.getSigner();
+    account=await signer.getAddress();
+    var okb=await readProvider.getBalance(account);
+    $("connectBtn").textContent="已连接 "+short(account);
+    $("depositBtn").classList.remove("hidden");
+    $("withdrawBtn").classList.remove("hidden");
+    $("deployBtn").disabled=false;
+    $("deployInfo").innerHTML="部署地址 "+account+"<br>网络 X Layer（196）· OKB 余额 "+fmtQty(parseFloat(ethers.formatEther(okb)));
+    await refresh();
+    return true;
+  }catch(e){$("txStatus").textContent="连接失败："+errText(e);return false;}
+}
+$("connectBtn").onclick=connect;
+
+$("deployBtn").onclick=async function(){
+  if(!signer){if(!await connect())return;}
+  var st=$("deployStatus");$("deployBtn").disabled=true;
+  try{
+    st.textContent="请在钱包确认部署交易…";
+    var factory=new ethers.ContractFactory(VAULT_ABI,BYTECODE,signer);
+    var c=await factory.deploy(TOKENS.map(function(t){return t.addr;}));
+    st.innerHTML="部署交易已发送，等待确认… "+txLink(c.deploymentTransaction().hash);
+    await c.waitForDeployment();
+    vault=await c.getAddress();
+    var receipt=await readProvider.getTransactionReceipt(c.deploymentTransaction().hash);
+    deployBlock=receipt?receipt.blockNumber:0;
+    localStorage.setItem("mapkAccountVault",vault);
+    localStorage.setItem("mapkAccountDeployBlock",String(deployBlock));
+    st.innerHTML="部署成功，账户合约 "+vault+"<br>下一步完成下方 MK 白名单和 NYMK 免税设置，然后先用小额测试存取。";
+    await refresh();
+  }catch(e){st.textContent="部署失败："+errText(e);$("deployBtn").disabled=false;}
+};
+
+function parseAmount(){
+  var v=$("amount").value.trim();
+  if(!v||isNaN(Number(v))||Number(v)<=0)throw new Error("请输入大于 0 的数量");
+  return ethers.parseEther(v);
+}
+$("maxBtn").onclick=function(){
+  var t=TOKENS[selToken];
+  var v=Math.max(walletBal[t.sym]||0,mine[t.sym]||0);
+  if(v>0)$("amount").value=String(v);
+};
+$("depositBtn").onclick=async function(){
+  var st=$("txStatus");
+  if(!vault){st.textContent="合约尚未部署，先完成上方部署。";return;}
+  if(!signer){if(!await connect())return;}
+  try{
+    var t=TOKENS[selToken],amt=parseAmount();
+    var token=tokenContract(t,signer);
+    var allow=await token.allowance(account,vault);
+    if(allow<amt){
+      st.textContent="第一步：请在钱包确认授权 "+t.sym+"…";
+      var atx=await token.approve(vault,amt);await atx.wait();
+    }
+    st.textContent="请在钱包确认转入 "+t.sym+"…";
+    var tx=await vaultContract(signer).deposit(t.addr,amt);
+    st.innerHTML="转入已发送，等待确认… "+txLink(tx.hash);
+    await tx.wait();
+    st.textContent="转入成功。";
+    await refresh();
+  }catch(e){st.textContent="转入失败："+errText(e);}
+};
+$("withdrawBtn").onclick=async function(){
+  var st=$("txStatus");
+  if(!vault){st.textContent="合约尚未部署。";return;}
+  if(!signer){if(!await connect())return;}
+  try{
+    var t=TOKENS[selToken],amt=parseAmount();
+    st.textContent="请在钱包确认转出 "+t.sym+"…";
+    var tx=await vaultContract(signer).withdraw(t.addr,amt);
+    st.innerHTML="转出已发送，等待确认… "+txLink(tx.hash);
+    await tx.wait();
+    st.textContent="转出成功。";
+    await refresh();
+  }catch(e){st.textContent="转出失败："+errText(e);}
+};
+
+refresh();
+setInterval(refresh,60000);
+})();
+</script>
+</body>
+</html>
