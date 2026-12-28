@@ -85,6 +85,20 @@ MAPK 是部署在 X Layer 主网的社区代币，总量 2.4 亿枚，永不增�
 <li>2027-01-18 第一档锁仓释放 250 万枚</li>
 </ul></div>
 <button id="connect" class="primary">连接钱包</button>
+<div class="card"><h3>➕ 一键添加到钱包（带 logo）</h3><p style="margin:4px 0 10px;line-height:1.7">在钱包浏览器里打开本页，点下面按钮，代币会连同 logo 一起加进你的钱包（X Layer 网络）。</p>
+<button class="primary" onclick="addToken('0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42','MAPK','https://mapk.love/MAPK-logo-256.png')">添加 MAPK 到钱包</button>
+<button class="primary" style="margin-top:8px" onclick="addToken('0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4','NYMK','https://mapk.love/nymk-logo.svg')">添加 NYMK 到钱包</button></div>
+<script>
+async function addToken(address,symbol,image){
+  var eth=window.__eth||(window.okxwallet&&(window.okxwallet.ethereum||window.okxwallet))||window.ethereum;
+  if(!eth){alert('请在钱包浏览器里打开本页再点添加');return;}
+  try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:'0xc4'}]});}catch(e){}
+  try{
+    var ok=await eth.request({method:'wallet_watchAsset',params:{type:'ERC20',options:{address:address,symbol:symbol,decimals:18,image:image}}});
+    alert(ok?symbol+' 已添加到钱包':symbol+' 未添加');
+  }catch(e){alert('添加失败：'+(e&&e.message||e));}
+}
+</script>
 <div class="card"><span id="anchor1"></span><h3>一号池 · 固定年化 10%</h3><p style="margin:4px 0 10px;line-height:1.7">固定年化 10%，奖励池 100 万 MAPK，按秒累计，本金随时可取。</p><div class="stats">
 <div><b id="apr1">-</b><span>年化收益率</span></div>
 <div><b id="total1">-</b><span>全网质押</span></div>
