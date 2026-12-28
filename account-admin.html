@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAPK 管理账户 · 操作者控制台</title>
+<style>
+:root{--navy:#14264c;--navy2:#1d3a73;--gold:#c9a227;--ivory:#f7f2e4;--paper:#fffdf6;--line:#e3d9bd;--muted:#6b7280;--ink:#1f2733;--red:#b42318;--green:#067647}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--ivory);color:var(--ink)}
+.wrap{max-width:640px;margin:0 auto;padding:18px 14px 48px}
+.topbar{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.coin{width:46px;height:46px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#f6e08a,var(--gold) 65%,#9a7a14);display:flex;align-items:center;justify-content:center;font-weight:900;color:#5c4703}
+h1{margin:0;font-size:22px;color:var(--navy)}
+.sub{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px;box-shadow:0 2px 10px rgba(20,38,76,.05)}
+.card h2{margin:0 0 12px;font-size:17px;color:var(--navy)}
+.warn{background:#fdf6df;border:1px solid #eadfae;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.75;color:#5c4703}
+.addr{font-size:13px;color:var(--muted);line-height:1.8;word-break:break-all}
+.row{display:flex;gap:8px;margin-top:10px}
+.row input,.row select{flex:1;min-width:0;padding:12px;border:1.5px solid var(--line);border-radius:12px;font-size:15px;background:#fff}
+.row button{flex:none;padding:12px 16px;border:0;border-radius:12px;background:var(--navy);color:#fff;font-weight:800;cursor:pointer}
+.btn{display:block;width:100%;padding:14px;border:0;border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;margin-top:12px}
+.btn-gold{background:linear-gradient(180deg,#e3c35c,var(--gold));color:#4d3b02}
+.btn-navy{background:var(--navy);color:#fff}
+.btn-ghost{background:#fff;border:1.5px solid var(--line);color:var(--navy)}
+.btn:disabled{opacity:.45}
+.seg{display:flex;gap:8px;margin-top:10px}
+.seg button{flex:1;padding:11px 4px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:800;color:var(--muted);cursor:pointer}
+.seg button.on{border-color:var(--navy);color:var(--navy);background:#eef2fb}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.kv:last-child{border-bottom:0}
+.kv b{color:var(--navy);text-align:right;font-variant-numeric:tabular-nums}
+.status{font-size:13.5px;line-height:1.8;margin-top:10px;word-break:break-all}
+.status a{color:var(--navy2)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="coin">MK</div>
+    <div>
+      <h1>操作者控制台</h1>
+      <p class="sub">MAPK 管理账户 · 仅管理者钱包可操作 · 用户页是 account.html</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>连接管理者钱包</h2>
+    <p class="addr" id="connInfo">账户合约 0x91C9E0C40B0Ca846Ac7AF09b42c2eF69ED792660<br>连接后核对你是不是管理者。</p>
+    <button class="btn btn-gold" id="connectBtn">连接钱包</button>
+    <div class="status" id="connStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>账户总览</h2>
+    <div id="overview"><p class="addr">读取中…</p></div>
+  </div>
+
+  <div class="card">
+    <h2>控制价格</h2>
+    <div class="warn">MAPK / MK 价格按市场价填。单次变动上限 20%，两次更新间隔至少 1 小时；超过 24 小时未更新，账户内兑换自动暂停。NYMK 用合约公式价，不用填。</div>
+    <div class="row"><input id="priceMapk" inputmode="decimal" value="0.014479" placeholder="MAPK 美元价"><button id="setPriceMapkBtn">更新 MAPK</button></div>
+    <div class="row"><input id="priceMk" inputmode="decimal" value="89.34" placeholder="MK 美元价"><button id="setPriceMkBtn">更新 MK</button></div>
+    <div class="row"><input id="swapFee" inputmode="decimal" placeholder="兑换手续费 %，如 0.3（上限 1）"><button id="setFeeBtn">设置手续费</button></div>
+    <div class="status" id="priceStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>注入兑换储备</h2>
+    <div class="warn">储备是兑换的流动性，来自你自己的资金；用户兑换只能动用储备，不动其他用户的份额。NYMK 注入会被扣 0.3% 税。取回储备不能超过储备份额。</div>
+    <div class="seg" id="seedSeg"></div>
+    <div class="row"><input id="seedAmount" inputmode="decimal" placeholder="数量"><button id="seedBtn">注入储备</button></div>
+    <div class="row"><input id="unseedAmount" inputmode="decimal" placeholder="取回数量"><button id="unseedBtn">取回储备</button></div>
+    <div class="status" id="seedStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>调整理财产品</h2>
+    <div class="warn">把账户里的 MAPK 转入质押池理财，或赎回、领取收益。只能转去白名单理财合约（一号池固定年化、二号池浮动年化），不能转到个人钱包。</div>
+    <div class="seg" id="poolSeg">
+      <button data-pool="0">一号池 · 固定年化</button>
+      <button data-pool="1" class="on">二号池 · 浮动年化</button>
+    </div>
+    <div class="row"><input id="allocAmount" inputmode="decimal" placeholder="MAPK 数量"><button id="allocBtn">转入理财</button></div>
+    <div class="row"><input id="deallocAmount" inputmode="decimal" placeholder="MAPK 数量"><button id="deallocBtn">赎回</button></div>
+    <button class="btn btn-ghost" id="harvestBtn">领取两个池子的收益到账户</button>
+    <div class="status" id="allocStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>暂停与恢复</h2>
+    <p class="addr">暂停后不能新存入、不能兑换；用户提现永远不受影响。</p>
+    <button class="btn btn-navy" id="pauseBtn">暂停存入与兑换</button>
+    <div class="status" id="pauseStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>新增理财合约 / 合约升级</h2>
+    <div class="warn">两者都要提前公示 7 天才能执行，用户可在生效前提现退出。提案后把生效时间发到群里公示。</div>
+    <div class="seg" id="stratSeg"></div>
+    <div class="row"><input id="stratAddr" placeholder="新理财合约地址 0x…"><button id="proposeStratBtn">提案新增</button></div>
+    <div class="row"><button id="execStratBtn" style="flex:1">执行新增</button><button id="cancelStratBtn" style="flex:1;background:#fff;color:var(--navy);border:1.5px solid var(--line)">取消提案</button></div>
+    <div class="row"><input id="implAddr" placeholder="新逻辑合约地址 0x…"><button id="proposeUpgradeBtn">提案升级</button></div>
+    <div class="row"><button id="execUpgradeBtn" style="flex:1">执行升级</button><button id="cancelUpgradeBtn" style="flex:1;background:#fff;color:var(--navy);border:1.5px solid var(--line)">取消升级</button></div>
+    <p class="addr" id="proposalInfo"></p>
+    <div class="status" id="govStatus"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<script>
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+var VAULT="0x91C9E0C40B0Ca846Ac7AF09b42c2eF69ED792660";
+var TOKENS=[
+ {sym:"MAPK",addr:"0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42"},
+ {sym:"MK",addr:"0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b"},
+ {sym:"NYMK",addr:"0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4"}
+];
+var POOLS=[
+ {name:"一号池",addr:"0xBdb0883774c375413897A6E302CF6A259d1bEc3C"},
+ {name:"二号池",addr:"0x6f6A3B4988594eB625cC441D84922D0F97bac609"}
+];
+var VAULT_ABI=[
+ "function manager() view returns (address)",
+ "function depositsPaused() view returns (bool)",
+ "function swapFeeBps() view returns (uint256)",
+ "function totalAssets(address) view returns (uint256)",
+ "function idleBalance(address) view returns (uint256)",
+ "function totalDeployed(address) view returns (uint256)",
+ "function reserveClaim(address) view returns (uint256)",
+ "function priceOf(address) view returns (uint256)",
+ "function priceUpdatedAt(address) view returns (uint256)",
+ "function strategyProposal() view returns (address,address,uint256,bool)",
+ "function setPrice(address,uint256)",
+ "function setSwapFee(uint256)",
+ "function seedReserve(address,uint256) returns (uint256)",
+ "function withdrawReserve(address,uint256)",
+ "function allocate(address,uint256)",
+ "function deallocate(address,uint256)",
+ "function harvest(address) returns (uint256)",
+ "function setDepositsPaused(bool)",
+ "function proposeStrategy(address,address)",
+ "function executeStrategyProposal()",
+ "function cancelStrategyProposal()"
+];
+var PROXY_ABI=[
+ "function admin() view returns (address)",
+ "function implementation() view returns (address)",
+ "function pendingImplementation() view returns (address)",
+ "function upgradeEta() view returns (uint256)",
+ "function proposeUpgrade(address)",
+ "function executeUpgrade()",
+ "function cancelUpgrade()"
+];
+var ERC20_ABI=[
+ "function balanceOf(address) view returns (uint256)",
+ "function allowance(address,address) view returns (uint256)",
+ "function approve(address,uint256) returns (bool)"
+];
+var POOL_ABI=[
+ "function staked(address) view returns (uint256)",
+ "function earned(address) view returns (uint256)"
+];
+if(!window.ethers){$("connStatus").textContent="页面组件加载失败，请刷新重试。";return;}
+var ethers=window.ethers;
+var readProvider=new ethers.JsonRpcProvider("https://rpc.xlayer.tech",196);
+var account=null,signer=null,manager=null,paused=false,seedSel=0,stratSel=0,poolSel=1;
+function short(a){return a?a.slice(0,6)+"…"+a.slice(-4):"";}
+function fmt(x){if(x===null||x===undefined||isNaN(x))return "—";if(x===0)return "0";if(Math.abs(x)>=1000)return x.toLocaleString("en-US",{maximumFractionDigits:2});if(Math.abs(x)>=1)return x.toLocaleString("en-US",{maximumFractionDigits:4});return x.toPrecision(4);}
+function vault(runner){return new ethers.Contract(VAULT,VAULT_ABI,runner||readProvider);}
+function proxy(runner){return new ethers.Contract(VAULT,PROXY_ABI,runner||readProvider);}
+function txLink(h){return '<a href="https://www.oklink.com/x-layer/tx/'+h+'" target="_blank" rel="noopener">查看交易</a>';}
+function errText(e){return (e&&(e.shortMessage||e.reason||e.message)||"未知错误").slice(0,220);}
+
+TOKENS.forEach(function(t,i){
+  var b=document.createElement("button");b.textContent=t.sym;if(i===0)b.className="on";
+  b.onclick=function(){seedSel=i;Array.prototype.forEach.call($("seedSeg").children,function(c,j){c.className=j===i?"on":"";});};
+  $("seedSeg").appendChild(b);
+  var b2=document.createElement("button");b2.textContent=t.sym+" 理财";if(i===0)b2.className="on";
+  b2.onclick=function(){stratSel=i;Array.prototype.forEach.call($("stratSeg").children,function(c,j){c.className=j===i?"on":"";});};
+  $("stratSeg").appendChild(b2);
+});
+Array.prototype.forEach.call($("poolSeg").children,function(b){
+  b.onclick=function(){poolSel=parseInt(b.getAttribute("data-pool"),10);
+    Array.prototype.forEach.call($("poolSeg").children,function(c){c.className=c===b?"on":"";});};
+});
+
+async function refresh(){
+  try{
+    var v=vault();
+    manager=await v.manager();paused=await v.depositsPaused();
+    var fee=Number(await v.swapFeeBps())/100;
+    var html='<div class="kv"><span>管理者</span><b>'+short(manager)+'</b></div>'
+      +'<div class="kv"><span>存入/兑换</span><b>'+(paused?"已暂停":"正常")+'</b></div>'
+      +'<div class="kv"><span>兑换手续费</span><b>'+fee+'%</b></div>';
+    for(var i=0;i<TOKENS.length;i++){
+      var t=TOKENS[i];
+      var total=parseFloat(ethers.formatEther(await v.totalAssets(t.addr)));
+      var idle=parseFloat(ethers.formatEther(await v.idleBalance(t.addr)));
+      var dep=parseFloat(ethers.formatEther(await v.totalDeployed(t.addr)));
+      var res=parseFloat(ethers.formatEther(await v.reserveClaim(t.addr)));
+      var price=parseFloat(ethers.formatEther(await v.priceOf(t.addr)));
+      var upd=t.sym==="NYMK"?0:Number(await v.priceUpdatedAt(t.addr));
+      html+='<div class="kv"><span>'+t.sym+' 总托管</span><b>'+fmt(total)+'</b></div>'
+        +'<div class="kv"><span>'+t.sym+' 闲置 / 理财中 / 储备</span><b>'+fmt(idle)+' / '+fmt(dep)+' / '+fmt(res)+'</b></div>'
+        +'<div class="kv"><span>'+t.sym+' 价格</span><b>'+(price>0?"$"+price.toPrecision(6):"未设置")
+        +(t.sym==="NYMK"?"（公式价）":upd?" · "+new Date(upd*1000).toLocaleString():"")+'</b></div>';
+    }
+    for(var j=0;j<POOLS.length;j++){
+      var pool=new ethers.Contract(POOLS[j].addr,POOL_ABI,readProvider);
+      var st=parseFloat(ethers.formatEther(await pool.staked(VAULT)));
+      var ea=parseFloat(ethers.formatEther(await pool.earned(VAULT)));
+      html+='<div class="kv"><span>'+POOLS[j].name+' 质押中 / 待领收益</span><b>'+fmt(st)+' / '+fmt(ea)+' MAPK</b></div>';
+    }
+    $("overview").innerHTML=html;
+    $("pauseBtn").textContent=paused?"恢复存入与兑换":"暂停存入与兑换";
+    var prop=await v.strategyProposal();
+    var pend=await proxy().pendingImplementation();
+    var eta=Number(await proxy().upgradeEta());
+    var info="";
+    if(prop[3])info+="理财合约提案："+prop[1]+"，生效时间 "+new Date(Number(prop[2])*1000).toLocaleString()+"<br>";
+    if(pend&&pend!=="0x0000000000000000000000000000000000000000")info+="升级提案："+pend+"，生效时间 "+new Date(eta*1000).toLocaleString();
+    $("proposalInfo").innerHTML=info||"暂无进行中的提案。";
+  }catch(e){$("overview").innerHTML='<p class="addr">读取失败：'+errText(e)+'</p>';}
+}
+
+async function detectProvider(){
+  for(var i=0;i<15;i++){
+    if(window.okxwallet&&window.okxwallet.ethereum)return window.okxwallet.ethereum;
+    if(window.ethereum)return window.ethereum;
+    await new Promise(function(r){setTimeout(r,200);});
+  }
+  return null;
+}
+async function connect(){
+  var st=$("connStatus");
+  var injected=await detectProvider();
+  if(!injected){st.textContent="没检测到钱包，请在欧易钱包浏览器里打开本页。";return false;}
+  try{
+    var provider=new ethers.BrowserProvider(injected);
+    var accounts=await provider.send("eth_requestAccounts",[]);
+    account=accounts[0];
+    var net=await provider.getNetwork();
+    if(Number(net.chainId)!==196){
+      try{await provider.send("wallet_switchEthereumChain",[{chainId:"0xc4"}]);}
+      catch(e){st.textContent="请把钱包网络切换到 X Layer（196）。";return false;}
+      provider=new ethers.BrowserProvider(injected);
+    }
+    signer=await provider.getSigner();
+    await refresh();
+    var isMgr=manager&&account.toLowerCase()===manager.toLowerCase();
+    $("connInfo").innerHTML="已连接 "+account+"<br>"+(isMgr?"你是管理者，可以操作下方全部功能。":"<b>这个地址不是管理者</b>，下方操作会被合约拒绝，请换管理者钱包。");
+    $("connectBtn").textContent="已连接 "+short(account);
+    return true;
+  }catch(e){st.textContent="连接失败："+errText(e);return false;}
+}
+$("connectBtn").onclick=connect;
+
+async function mgrTx(statusId,promise,label){
+  var st=$(statusId);
+  if(!signer){if(!await connect())return;}
+  try{
+    st.textContent="请在钱包确认"+label+"…";
+    var tx=await promise;
+    st.innerHTML="已发送，等待确认… "+txLink(tx.hash);
+    await tx.wait();
+    st.textContent=label+"完成。";
+    await refresh();
+  }catch(e){st.textContent=label+"失败："+errText(e);}
+}
+$("setPriceMapkBtn").onclick=function(){mgrTx("priceStatus",vault(signer).setPrice(TOKENS[0].addr,ethers.parseEther($("priceMapk").value.trim())),"更新 MAPK 价格");};
+$("setPriceMkBtn").onclick=function(){mgrTx("priceStatus",vault(signer).setPrice(TOKENS[1].addr,ethers.parseEther($("priceMk").value.trim())),"更新 MK 价格");};
+$("setFeeBtn").onclick=function(){
+  var bps=Math.round(parseFloat($("swapFee").value)*100);
+  mgrTx("priceStatus",vault(signer).setSwapFee(bps),"设置兑换手续费");
+};
+$("seedBtn").onclick=async function(){
+  if(!signer){if(!await connect())return;}
+  var t=TOKENS[seedSel],amt=ethers.parseEther($("seedAmount").value.trim());
+  var token=new ethers.Contract(t.addr,ERC20_ABI,signer);
+  if(await token.allowance(account,VAULT)<amt){await mgrTx("seedStatus",token.approve(VAULT,amt),"授权 "+t.sym);}
+  mgrTx("seedStatus",vault(signer).seedReserve(t.addr,amt),"注入 "+t.sym+" 兑换储备");
+};
+$("unseedBtn").onclick=function(){
+  var t=TOKENS[seedSel];
+  mgrTx("seedStatus",vault(signer).withdrawReserve(t.addr,ethers.parseEther($("unseedAmount").value.trim())),"取回 "+t.sym+" 储备");
+};
+$("allocBtn").onclick=function(){mgrTx("allocStatus",vault(signer).allocate(POOLS[poolSel].addr,ethers.parseEther($("allocAmount").value.trim())),"转入"+POOLS[poolSel].name+"理财");};
+$("deallocBtn").onclick=function(){mgrTx("allocStatus",vault(signer).deallocate(POOLS[poolSel].addr,ethers.parseEther($("deallocAmount").value.trim())),"从"+POOLS[poolSel].name+"赎回");};
+$("harvestBtn").onclick=async function(){
+  await mgrTx("allocStatus",vault(signer).harvest(POOLS[0].addr),"领取一号池收益");
+  mgrTx("allocStatus",vault(signer).harvest(POOLS[1].addr),"领取二号池收益");
+};
+$("pauseBtn").onclick=function(){mgrTx("pauseStatus",vault(signer).setDepositsPaused(!paused),paused?"恢复存入与兑换":"暂停存入与兑换");};
+$("proposeStratBtn").onclick=function(){mgrTx("govStatus",vault(signer).proposeStrategy(TOKENS[stratSel].addr,$("stratAddr").value.trim()),"提案新增理财合约");};
+$("execStratBtn").onclick=function(){mgrTx("govStatus",vault(signer).executeStrategyProposal(),"执行新增理财合约");};
+$("cancelStratBtn").onclick=function(){mgrTx("govStatus",vault(signer).cancelStrategyProposal(),"取消理财合约提案");};
+$("proposeUpgradeBtn").onclick=function(){mgrTx("govStatus",proxy(signer).proposeUpgrade($("implAddr").value.trim()),"提案合约升级");};
+$("execUpgradeBtn").onclick=function(){mgrTx("govStatus",proxy(signer).executeUpgrade(),"执行合约升级");};
+$("cancelUpgradeBtn").onclick=function(){mgrTx("govStatus",proxy(signer).cancelUpgrade(),"取消合约升级");};
+
+refresh();
+setInterval(refresh,60000);
+})();
+</script>
+</body>
+</html>

@@ -189,18 +189,6 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
     <div class="status" id="swapStatus"></div>
   </div>
 
-  <div class="card hidden" id="managerCard">
-    <h2>管理者操作</h2>
-    <div class="warn">只有管理者钱包能操作：更新 MAPK / MK 市场价（单次变动上限 20%，超过 24 小时未更新会暂停兑换）、注入兑换储备、把 MAPK 转入质押池理财或赎回、领取收益。</div>
-    <div class="amount-row"><input id="priceMapk" inputmode="decimal" placeholder="MAPK 美元价" value="0.014479"><button id="setPriceMapkBtn">更新</button></div>
-    <div class="amount-row" style="margin-top:8px"><input id="priceMk" inputmode="decimal" placeholder="MK 美元价" value="89.34"><button id="setPriceMkBtn">更新</button></div>
-    <div class="amount-row" style="margin-top:14px"><input id="seedAmount" inputmode="decimal" placeholder="注入兑换储备数量（当前选中代币）"><button id="seedBtn">注入储备</button></div>
-    <div class="amount-row" style="margin-top:8px"><input id="allocAmount" inputmode="decimal" placeholder="理财金额 MAPK"><button id="allocBtn">转入二号池</button></div>
-    <button class="btn btn-ghost" id="deallocBtn">从二号池赎回（填上方金额）</button>
-    <button class="btn btn-ghost" id="harvestBtn">领取质押收益到账户</button>
-    <div class="status" id="managerStatus"></div>
-  </div>
-
   <div class="card">
     <h2>转入 / 转出 / 兑换记录</h2>
     <div id="records"><p class="addr">暂无记录。</p></div>
@@ -229,9 +217,9 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
 (function(){
 "use strict";
 var TOKENS=[
- {sym:"MAPK",name:"MAPK",addr:"0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42",kind:"pool"},
+ {sym:"MAPK",name:"MAPK",logo:"/MAPK-logo-256.png",addr:"0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42",kind:"pool"},
  {sym:"MK",name:"MAPK Integrated Token",addr:"0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b",kind:"pool"},
- {sym:"NYMK",name:"Mapk six point seven United States dollars",addr:"0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4",kind:"formula"}
+ {sym:"NYMK",name:"Mapk six point seven United States dollars",logo:"/nymk-logo.svg",addr:"0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4",kind:"formula"}
 ];
 var DEFAULT_VAULT="0x91C9E0C40B0Ca846Ac7AF09b42c2eF69ED792660";
 var DEFAULT_DEPLOY_BLOCK=79700797;
@@ -504,10 +492,7 @@ $("tgAll").onclick=function(){curveMode="all";$("tgAll").className="on";$("tgMin
 $("tgMine").onclick=function(){curveMode="mine";$("tgMine").className="on";$("tgAll").className="";drawChart();};
 window.addEventListener("resize",drawChart);
 
-function renderSetup(){
-  var isMgr=vault&&account&&vaultOwner&&account.toLowerCase()===vaultOwner.toLowerCase();
-  $("managerCard").classList.toggle("hidden",!isMgr);
-}
+function renderSetup(){}
 function txLink(h){return '<a href="https://www.oklink.com/x-layer/tx/'+h+'" target="_blank" rel="noopener">查看交易</a>';}
 function errText(e){return (e&&(e.shortMessage||e.reason||e.message)||"未知错误").slice(0,200);}
 
@@ -621,27 +606,6 @@ $("swapBtn").onclick=async function(){
     await refresh();
   }catch(e){st.textContent="兑换失败："+errText(e);}
 };
-async function mgrTx(promise,label){
-  var st=$("managerStatus");
-  try{st.textContent="请在钱包确认"+label+"…";var tx=await promise;st.innerHTML="已发送，等待确认… "+txLink(tx.hash);await tx.wait();st.textContent=label+"完成。";await refresh();}
-  catch(e){st.textContent=label+"失败："+errText(e);}
-}
-$("setPriceMapkBtn").onclick=function(){mgrTx(vaultContract(signer).setPrice(TOKENS[0].addr,ethers.parseEther($("priceMapk").value.trim())),"更新 MAPK 价格");};
-$("setPriceMkBtn").onclick=function(){mgrTx(vaultContract(signer).setPrice(TOKENS[1].addr,ethers.parseEther($("priceMk").value.trim())),"更新 MK 价格");};
-$("seedBtn").onclick=async function(){
-  var t=TOKENS[selToken],amt=ethers.parseEther($("seedAmount").value.trim());
-  var token=tokenContract(t,signer);
-  if(await token.allowance(account,vault)<amt){await mgrTx(token.approve(vault,amt),"授权 "+t.sym);}
-  mgrTx(vaultContract(signer).seedReserve(t.addr,amt),"注入 "+t.sym+" 兑换储备");
-};
-$("allocBtn").onclick=function(){mgrTx(vaultContract(signer).allocate(POOLS[1],ethers.parseEther($("allocAmount").value.trim())),"转入质押二号池理财");};
-$("deallocBtn").onclick=function(){mgrTx(vaultContract(signer).deallocate(POOLS[1],ethers.parseEther($("allocAmount").value.trim())),"从质押二号池赎回");};
-$("harvestBtn").onclick=async function(){
-  await mgrTx(vaultContract(signer).harvest(POOLS[0]),"领取一号池收益");
-  mgrTx(vaultContract(signer).harvest(POOLS[1]),"领取二号池收益");
-};
-
-
 function renderSim(){
   var principal=parseFloat($("simPrincipal").value)||0;
   var apr=parseFloat($("simApr").value),years=parseFloat($("simYears").value);
