@@ -221,9 +221,9 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
 (function(){
 "use strict";
 var TOKENS=[
- {sym:"MAPK",name:"MAPK",logo:"/MAPK-logo-256.png",addr:"0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42",kind:"pool"},
- {sym:"MK",name:"MAPK Integrated Token",addr:"0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b",kind:"pool"},
- {sym:"NYMK",name:"Mapk six point seven United States dollars",logo:"/nymk-logo.svg",addr:"0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4",kind:"formula"}
+ {sym:"MAPK",name:"MAPK",logo:"/mapk-logo.png",addr:"0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42",kind:"pool"},
+ {sym:"MK",name:"MAPK Integrated Token",logo:"/mk-logo.png",addr:"0x0E9A143EC1dE1d2F6D0eeD59BF7E7F63AAd34C3b",kind:"pool"},
+ {sym:"NYMK",name:"Mapk six point seven United States dollars",logo:"/nymk-logo.png",addr:"0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4",kind:"formula"}
 ];
 var DEFAULT_VAULT="0x91C9E0C40B0Ca846Ac7AF09b42c2eF69ED792660";
 var DEFAULT_DEPLOY_BLOCK=79700797;
@@ -362,12 +362,16 @@ async function loadEvents(){
   try{
     var v=vaultContract();var latest=await readProvider.getBlockNumber();
     var from=deployBlock>0?deployBlock:Math.max(0,latest-300000);
-    var deps=[],wds=[],sws=[],CH=20000;
-    for(var s=from;s<=latest;s+=CH){
-      var e=Math.min(latest,s+CH-1);
-      deps=deps.concat(await v.queryFilter(v.filters.Deposited(),s,e));
-      wds=wds.concat(await v.queryFilter(v.filters.Withdrawn(),s,e));
-      sws=sws.concat(await v.queryFilter(v.filters.Swapped(),s,e));
+    var deps=[],wds=[],sws=[],CH=90,ranges=[];
+    for(var s=from;s<=latest;s+=CH)ranges.push([s,Math.min(latest,s+CH-1)]);
+    for(var ri=0;ri<ranges.length;ri+=10){
+      var batch=ranges.slice(ri,ri+10);
+      var res=await Promise.all(batch.map(function(r){return Promise.all([
+        v.queryFilter(v.filters.Deposited(),r[0],r[1]).catch(function(){return[];}),
+        v.queryFilter(v.filters.Withdrawn(),r[0],r[1]).catch(function(){return[];}),
+        v.queryFilter(v.filters.Swapped(),r[0],r[1]).catch(function(){return[];})
+      ]);}));
+      res.forEach(function(x){deps=deps.concat(x[0]);wds=wds.concat(x[1]);sws=sws.concat(x[2]);});
     }
     eventsCache=[];
     deps.forEach(function(ev){eventsCache.push({type:"in",user:ev.args[0],token:ev.args[1],qty:parseFloat(ethers.formatEther(ev.args[3])),block:ev.blockNumber,hash:ev.transactionHash});});
