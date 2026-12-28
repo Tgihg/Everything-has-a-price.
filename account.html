@@ -60,6 +60,10 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
 .addr{font-size:12px;color:var(--muted);word-break:break-all;line-height:1.8}
 .footer{text-align:center;font-size:12px;color:var(--muted);line-height:1.9;margin-top:8px}
 .hidden{display:none!important}
+.myline{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:#eef2fb;border:1px solid #d7e0f2;border-radius:12px;padding:12px 14px;margin:10px 0 4px}
+.myline .lab{font-size:13px;color:var(--muted)}
+.myline .qty{font-size:21px;font-weight:900;color:var(--navy);font-variant-numeric:tabular-nums;white-space:nowrap}
+.myline .usd{font-size:15px;font-weight:800;color:#6d5510;white-space:nowrap}
 .hero-title{font-size:34px;line-height:1.25;font-weight:900;color:var(--navy);margin:10px 2px 6px;letter-spacing:.5px}
 .hero-sub{font-size:15px;color:#4c5872;line-height:1.8;margin:0 2px 18px}
 .hero-sub b{color:var(--navy)}
@@ -393,10 +397,15 @@ function render(){
   function tokenHtml(t){
     var p=prices[t.sym]||{usd:null,source:""};
     var val=p.usd!==null?(totals[t.sym]||0)*p.usd:null;
+    var myQty=mine[t.sym]||0;
+    var myUsd=p.usd!==null?myQty*p.usd:null;
     var share=tv.usd>0&&val!==null?Math.min(100,val/tv.usd*100):0;
-    return '<div class="token"><div class="token-head"><span class="sym">'+t.sym+'</span><span class="val">'+fmtUsd(val)+'</span></div>'
-      +'<div class="meta">总托管 '+fmtQty(totals[t.sym]||0)+' '+t.sym+(account?' · 我的份额价值 '+fmtQty(mine[t.sym]||0):"")+'<br>理财中 '+fmtQty(deployed[t.sym]||0)+' · 兑换储备 '+fmtQty(reserve[t.sym]||0)
-      +'<br>单价 '+fmtPrice(p.usd)+' · '+p.source+'<br>'+t.addr+'</div>'
+    var logo=t.logo?'<img src="'+t.logo+'" alt="" style="width:28px;height:28px;border-radius:50%;vertical-align:-8px;margin-right:8px">':"";
+    return '<div class="token"><div class="token-head"><span class="sym">'+logo+t.sym+'</span><span class="val">'+fmtUsd(val)+'</span></div>'
+      +(account?'<div class="myline"><span class="lab">我存了</span><span class="qty">'+fmtQty(myQty)+' '+t.sym+'</span><span class="usd">≈ '+fmtUsd(myUsd)+'</span></div>'
+        :'<div class="myline"><span class="lab">连接钱包后显示你存了多少</span></div>')
+      +'<div class="meta">总托管 '+fmtQty(totals[t.sym]||0)+' '+t.sym+' · 理财中 '+fmtQty(deployed[t.sym]||0)+' · 兑换储备 '+fmtQty(reserve[t.sym]||0)
+      +'<br>单价 '+fmtPrice(p.usd)+' · '+p.source+'<br>'+short(t.addr)+'</div>'
       +'<div class="bar"><i style="width:'+share.toFixed(1)+'%"></i></div></div>';
   }
   var big=[],small=[];
