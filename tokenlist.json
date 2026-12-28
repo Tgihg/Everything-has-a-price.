@@ -1,0 +1,31 @@
+{
+  "name": "MAPK Ecosystem Token List",
+  "timestamp": "2026-12-28T00:00:00Z",
+  "version": {
+    "major": 1,
+    "minor": 0,
+    "patch": 0
+  },
+  "keywords": [
+    "mapk",
+    "xlayer"
+  ],
+  "tokens": [
+    {
+      "chainId": 196,
+      "address": "0xace018C1f9Ce4BCA45D498d98966d78EFe4B2F42",
+      "decimals": 18,
+      "name": "MAPK",
+      "symbol": "MAPK",
+      "logoURI": "https://mapk.love/MAPK-logo-256.png"
+    },
+    {
+      "chainId": 196,
+      "address": "0x43c7Fd9687C5A99c3bc1076c685cd152C37688f4",
+      "decimals": 18,
+      "name": "Mapk six point seven United States dollars",
+      "symbol": "NYMK",
+      "logoURI": "https://mapk.love/nymk-logo.svg"
+    }
+  ]
+}
