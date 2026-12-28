@@ -214,8 +214,8 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
       <li>账户内可按市场价兑换三种代币，手续费 0.3%；兑换流动性来自管理者注入的兑换储备，储备不足时兑换会失败，不动用其他用户的份额。</li>
       <li>NYMK 按合约公式价；MAPK、MK 价格由管理者按市场价更新（单次变动上限 20%，24 小时未更新暂停兑换）。池子很薄时价格可能大幅波动。</li>
       <li>合约可升级，但升级提前公示 7 天，不接受的用户可在生效前提现退出。理财不保本、不承诺收益。</li>
-      <li>MK 开着白名单交易限制，账户合约未加入白名单：<b>只有 MK 白名单地址能存入和提现 MK</b>，普通地址存入/提现 MK 会失败；账户内兑换得到的 MK 份额也一样，提现前请确认自己在白名单内。</li>
-      <li>NYMK 有 0.3% 转账税，账户未免税：存入按实际到账记账（约 99.7%），提现到钱包约到账 99.7%。</li>
+      <li>账户合约已加入 MK 白名单：任何人可通过本账户存入、提现 MK，且免 MK 转账费；这不开放 MK 的池子交易。</li>
+      <li>NYMK 有 0.3% 转账税，账户暂不免税：存入按实际到账记账（约 99.7%），提现到钱包约到账 99.7%。</li>
       <li>直接向合约地址转账不会记账，请用本页的「转入账户」。</li>
     </ul>
     <p class="addr" id="vaultAddr"></p>
@@ -433,7 +433,6 @@ function render(){
 }
 function renderBalLine(){
   var t=TOKENS[selToken];var extra="";
-  if(t.sym==="MK"&&account&&mkWhitelisted===false)extra="<br>你的地址不在 MK 白名单内，存入和提现 MK 会失败。";
   if(t.sym==="NYMK")extra="<br>NYMK 转账税 0.3%：存入按到账记账，提现约到账 99.7%。";
   $("balLine").innerHTML=account
     ?("钱包余额 "+fmtQty(walletBal[t.sym]||0)+" "+t.sym+" · 账户余额 "+fmtQty(mine[t.sym]||0)+" "+t.sym+extra)
@@ -604,7 +603,7 @@ function renderSwapQuote(){
   if(!pf||pf.usd===null||!pt||pt.usd===null){el.textContent="价格未设置或已过期，兑换暂停。"+reserveTxt;return;}
   if(!amt||amt<=0){el.textContent="输入数量显示报价。1 "+from.sym+" ≈ "+fmtQty(pf.usd/pt.usd*0.997)+" "+to.sym+"（含 0.3% 手续费）· "+reserveTxt;return;}
   el.textContent="预计换得 "+fmtQty(amt*pf.usd/pt.usd*0.997)+" "+to.sym+"（含 0.3% 手续费）· 我的 "+from.sym+" 份额价值 "+fmtQty(mine[from.sym]||0)+" · "+reserveTxt
-    +(to.sym==="MK"&&mkWhitelisted===false?"。注意：你不在 MK 白名单内，换得的 MK 份额暂时无法提现。":"");
+;
 }
 $("swapAmount").addEventListener("input",renderSwapQuote);
 $("swapBtn").onclick=async function(){
