@@ -856,12 +856,13 @@
       if (printBtn) printBtn.addEventListener("click", function () { window.print(); });
 
       var typedEl = document.getElementById("typed-text");
-      var phrases = [
-        "在校学生 · 长篇旅行小说连载中，同时折腾 AIGC 视觉、数据台账和俄语。",
-        "把好奇心做成表格，把日子过成故事。",
-        "白天上课，晚上在虚构世界里做制度设计。",
-        "坐标 湖北荆州；在基沃托斯主要关注爱丽丝、凯伊和日奈。"
-      ];
+      var PHRASES = {
+        zh: ["在校学生 · 长篇旅行小说连载中，同时折腾 AIGC 视觉、数据台账和俄语。","把好奇心做成表格，把日子过成故事。","白天上课，晚上在虚构世界里做制度设计。","坐标 湖北荆州；在基沃托斯主要关注爱丽丝、凯伊和日奈。"],
+        en: ["Student · serializing a long travel novel, while tinkering with AIGC visuals, data ledgers and Russian.","Turn curiosity into tables, and days into stories.","Classes by day; designing institutions in a fictional world by night.","Based in Jingzhou, Hubei; in Kivotos, mainly following Aris, Kei and Hina."],
+        ru: ["Студент · пишу длинный дорожный роман, увлекаюсь AIGC-визуалом, учётом данных и русским языком.","Превращаю любопытство в таблицы, а дни — в истории.","Днём учёба, ночью — проектирование институтов в вымышленном мире.","Живу в Цзинчжоу, Хубэй; в Кивотосе слежу за Арис, Кей и Хиной."]
+      };
+      var phrases = PHRASES.zh;
+      window.__setPhrases = function(lang){ phrases = PHRASES[lang] || PHRASES.zh; phraseIndex = 0; charIndex = 0; deleting = false; if (typedEl) typedEl.textContent = phrases[0]; };
       if (typedEl) {
         if (reduceMotion) {
           typedEl.textContent = phrases[0];
@@ -983,7 +984,7 @@
       function setLang(lang){
         nodes.forEach(function(x){ x[0].nodeValue = lang==='zh' ? x[1] : x[1].replace(x[2], I18N[x[2]][lang]||x[2]); });
         document.documentElement.lang = lang==='zh'?'zh-CN':lang;
-        document.title=titles[lang]||titles.zh;
+        document.title=titles[lang]||titles.zh; if(window.__setPhrases)window.__setPhrases(lang);
         document.querySelectorAll('.lang-switch button').forEach(function(b){b.classList.toggle('on',b.dataset.lang===lang);});
         try{localStorage.setItem('homepage-lang',lang);}catch(e){}
       }
