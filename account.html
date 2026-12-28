@@ -268,6 +268,7 @@ function $(id){return document.getElementById(id);}
 function short(a){return a?a.slice(0,6)+"…"+a.slice(-4):"";}
 function fmtQty(x){if(x===null||x===undefined)return "—";if(x===0)return "0";if(Math.abs(x)>=1000)return x.toLocaleString("en-US",{maximumFractionDigits:2});if(Math.abs(x)>=1)return x.toLocaleString("en-US",{maximumFractionDigits:4});return x.toPrecision(4);}
 function fmtUsd(x){if(x===null||x===undefined||isNaN(x))return "—";var a=Math.abs(x);if(a>=1e8)return "$"+(x/1e8).toFixed(2)+"亿";if(a>=1e4)return "$"+(x/1e4).toFixed(2)+"万";if(x!==0&&a<0.01)return "$"+x.toPrecision(3);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtUsdFull(x){if(x===null||x===undefined||isNaN(x))return "—";if(x!==0&&Math.abs(x)<0.01)return "$"+x.toPrecision(3);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtPrice(x){if(x===null||x===undefined)return "暂无报价";if(x>=0.01)return "$"+x.toLocaleString("en-US",{maximumFractionDigits:6});return "$"+x.toPrecision(3);}
 if(!window.ethers){$("totalNote").textContent="页面组件加载失败，请刷新或换网络后重试。";return;}
 var ethers=window.ethers;
@@ -401,7 +402,7 @@ function render(){
     var myUsd=p.usd!==null?myQty*p.usd:null;
     var share=tv.usd>0&&val!==null?Math.min(100,val/tv.usd*100):0;
     var logo=t.logo?'<img src="'+t.logo+'" alt="" style="width:28px;height:28px;border-radius:50%;vertical-align:-8px;margin-right:8px">':"";
-    return '<div class="token"><div class="token-head"><span class="sym">'+logo+t.sym+'</span><span class="val">'+fmtUsd(val)+'</span></div>'
+    return '<div class="token"><div class="token-head"><span class="sym">'+logo+t.sym+'</span><span class="val">'+fmtUsdFull(val)+'</span></div>'
       +(account?'<div class="myline"><span class="lab">我存了</span><span class="qty">'+fmtQty(myQty)+' '+t.sym+'</span><span class="usd">≈ '+fmtUsd(myUsd)+'</span></div>'
         :'<div class="myline"><span class="lab">连接钱包后显示你存了多少</span></div>')
       +'<div class="meta">总托管 '+fmtQty(totals[t.sym]||0)+' '+t.sym+' · 理财中 '+fmtQty(deployed[t.sym]||0)+' · 兑换储备 '+fmtQty(reserve[t.sym]||0)
