@@ -111,6 +111,7 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
     <div class="total" id="totalUsd">—</div>
     <div class="sub" id="totalNote">正在读取链上数据…</div>
     <div class="mine"><span>我的账户价值</span><b id="myUsd">未连接钱包</b></div>
+    <div class="mine"><span>累计收益率（只算理财收益，不含新存入）</span><b id="yieldPct">—</b></div>
     <div class="toggle">
       <button id="tgAll" class="on">全部资金曲线</button>
       <button id="tgMine">我的资金曲线</button>
@@ -159,11 +160,6 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
       <div class="name">MAPK Account</div>
       <p id="certAddr">账户合约 0x91C9E0C40B0Ca846Ac7AF09b42c2eF69ED792660<br>X Layer · 2026 年 12 月 28 日开户</p>
     </div>
-  </div>
-
-  <div class="card hidden" id="setupCard">
-    <h2>部署后设置（仅部署者）</h2>
-    <div id="setupBody"></div>
   </div>
 
   <div class="card">
@@ -218,6 +214,8 @@ h2{font-size:17px;color:var(--navy);margin:0 0 14px}
       <li>账户内可按市场价兑换三种代币，手续费 0.3%；兑换流动性来自管理者注入的兑换储备，储备不足时兑换会失败，不动用其他用户的份额。</li>
       <li>NYMK 按合约公式价；MAPK、MK 价格由管理者按市场价更新（单次变动上限 20%，24 小时未更新暂停兑换）。池子很薄时价格可能大幅波动。</li>
       <li>合约可升级，但升级提前公示 7 天，不接受的用户可在生效前提现退出。理财不保本、不承诺收益。</li>
+      <li>MK 开着白名单交易限制，账户合约未加入白名单：<b>只有 MK 白名单地址能存入和提现 MK</b>，普通地址存入/提现 MK 会失败；账户内兑换得到的 MK 份额也一样，提现前请确认自己在白名单内。</li>
+      <li>NYMK 有 0.3% 转账税，账户未免税：存入按实际到账记账（约 99.7%），提现到钱包约到账 99.7%。</li>
       <li>直接向合约地址转账不会记账，请用本页的「转入账户」。</li>
     </ul>
     <p class="addr" id="vaultAddr"></p>
@@ -248,6 +246,7 @@ var VAULT_ABI=[
  "function claimOf(address,address) view returns (uint256)",
  "function reserveClaim(address) view returns (uint256)",
  "function totalAssets(address) view returns (uint256)",
+ "function totalShares(address) view returns (uint256)",
  "function totalDeployed(address) view returns (uint256)",
  "function priceOf(address) view returns (uint256)",
  "function priceUpdatedAt(address) view returns (uint256)",
@@ -271,9 +270,6 @@ var ERC20_ABI=[
  "function allowance(address,address) view returns (uint256)",
  "function approve(address,uint256) returns (bool)",
  "function whitelist(address) view returns (bool)",
- "function setWhitelist(address,bool)",
- "function taxExempt(address) view returns (bool)",
- "function setTaxExempt(address,bool)",
  "function currentPrice() view returns (uint256)"
 ];
 function $(id){return document.getElementById(id);}
@@ -288,7 +284,7 @@ var vault=(new URLSearchParams(location.search).get("vault")||localStorage.getIt
 var deployBlock=parseInt(localStorage.getItem("mapkAccountDeployBlock")||"0",10)||DEFAULT_DEPLOY_BLOCK;
 var account=null, signer=null, browserProvider=null;
 var prices={}, totals={}, mine={}, walletBal={}, reserve={}, deployed={}, eventsCache=[], curveMode="all", selToken=0, vaultOwner=null, depositsPaused=false, swapFrom=0, swapTo=2, rangeDays=0;
-var mkReady=null, nymkReady=null;
+var mkWhitelisted=null, totalShares={}, recordsExpanded=false, smallExpanded=false;
 
 TOKENS.forEach(function(t,i){
   var b=document.createElement("button");b.textContent=t.sym;if(i===0)b.className="on";
@@ -353,13 +349,13 @@ async function refresh(){
         totals[t.sym]=parseFloat(ethers.formatEther(await v.totalAssets(t.addr)));
         reserve[t.sym]=parseFloat(ethers.formatEther(await v.reserveClaim(t.addr)));
         deployed[t.sym]=parseFloat(ethers.formatEther(await v.totalDeployed(t.addr)));
+        totalShares[t.sym]=parseFloat(ethers.formatEther(await v.totalShares(t.addr)));
         if(account){
           mine[t.sym]=parseFloat(ethers.formatEther(await v.claimOf(account,t.addr)));
           walletBal[t.sym]=parseFloat(ethers.formatEther(await tokenContract(t).balanceOf(account)));
         }
       }
-      mkReady=await tokenContract(TOKENS[1]).whitelist(vault);
-      nymkReady=await tokenContract(TOKENS[2]).taxExempt(vault);
+      if(account){try{mkWhitelisted=await tokenContract(TOKENS[1]).whitelist(account);}catch(e){mkWhitelisted=null;}}
     }catch(e){$("totalNote").textContent="合约读取失败："+(e.shortMessage||e.message);}
     await loadEvents();
   }else{
@@ -402,17 +398,31 @@ function render(){
   $("totalUsd").textContent=vault?fmtUsd(tv.usd):"$0.00";
   $("totalNote").textContent=!vault?"合约部署后开始记账":(depositsPaused?"存入已暂停 · 取款正常":"")+(tv.complete?"":"部分代币暂无流动性报价，未计入总价值");
   if(account){$("myUsd").textContent=fmtUsd(valueOf(mine).usd);}
-  var html="";
-  TOKENS.forEach(function(t){
+  var sharesUsd=0,assetsUsd=0,hasYield=false;
+  TOKENS.forEach(function(t){var pr=prices[t.sym];if(pr&&pr.usd!==null&&(totalShares[t.sym]||0)>0){hasYield=true;sharesUsd+=totalShares[t.sym]*pr.usd;assetsUsd+=(totals[t.sym]||0)*pr.usd;}});
+  if(hasYield&&sharesUsd>0){var y=(assetsUsd-sharesUsd)/sharesUsd*100;$("yieldPct").textContent=(y>=0?"+":"")+y.toFixed(2)+"%";}
+  else $("yieldPct").textContent="—";
+  function tokenHtml(t){
     var p=prices[t.sym]||{usd:null,source:""};
     var val=p.usd!==null?(totals[t.sym]||0)*p.usd:null;
     var share=tv.usd>0&&val!==null?Math.min(100,val/tv.usd*100):0;
-    html+='<div class="token"><div class="token-head"><span class="sym">'+t.sym+'</span><span class="val">'+fmtUsd(val)+'</span></div>'
+    return '<div class="token"><div class="token-head"><span class="sym">'+t.sym+'</span><span class="val">'+fmtUsd(val)+'</span></div>'
       +'<div class="meta">总托管 '+fmtQty(totals[t.sym]||0)+' '+t.sym+(account?' · 我的份额价值 '+fmtQty(mine[t.sym]||0):"")+'<br>理财中 '+fmtQty(deployed[t.sym]||0)+' · 兑换储备 '+fmtQty(reserve[t.sym]||0)
       +'<br>单价 '+fmtPrice(p.usd)+' · '+p.source+'<br>'+t.addr+'</div>'
       +'<div class="bar"><i style="width:'+share.toFixed(1)+'%"></i></div></div>';
-  });
+  }
+  var big=[],small=[];
+  TOKENS.forEach(function(t){var pr=prices[t.sym];var val=pr&&pr.usd!==null?(totals[t.sym]||0)*pr.usd:null;
+    if(val!==null&&val<1)small.push(t);else big.push(t);});
+  var html=big.map(tokenHtml).join("");
+  if(small.length){
+    var smallUsd=small.reduce(function(a,t){return a+(totals[t.sym]||0)*prices[t.sym].usd;},0);
+    html+='<div class="token"><div class="token-head"><span class="sym">低于 $1 的小仓位</span><span class="val">'+fmtUsd(smallUsd)+'</span></div>'
+      +'<div class="meta">'+small.length+' 笔折在一起 · <a href="javascript:void(0)" id="smallToggle">'+(smallExpanded?"收起":"展开查看")+'</a></div>'
+      +(smallExpanded?small.map(tokenHtml).join(""):"")+'</div>';
+  }
   $("positions").innerHTML=html;
+  var stg=$("smallToggle");if(stg)stg.onclick=function(){smallExpanded=!smallExpanded;render();};
   var depUsd=0,resUsd=0;
   TOKENS.forEach(function(t){var p=prices[t.sym];if(p&&p.usd!==null){depUsd+=(deployed[t.sym]||0)*p.usd;resUsd+=(reserve[t.sym]||0)*p.usd;}});
   $("statDeployed").textContent=fmtUsd(depUsd);
@@ -423,8 +433,8 @@ function render(){
 }
 function renderBalLine(){
   var t=TOKENS[selToken];var extra="";
-  if(t.sym==="MK"&&vault&&mkReady===false)extra="<br>MK 尚未把本账户加入白名单，暂时不能存取，等部署者完成下方设置。";
-  if(t.sym==="NYMK"&&vault&&nymkReady===false)extra="<br>NYMK 尚未对本账户免税，存取会被扣 0.3% 税。";
+  if(t.sym==="MK"&&account&&mkWhitelisted===false)extra="<br>你的地址不在 MK 白名单内，存入和提现 MK 会失败。";
+  if(t.sym==="NYMK")extra="<br>NYMK 转账税 0.3%：存入按到账记账，提现约到账 99.7%。";
   $("balLine").innerHTML=account
     ?("钱包余额 "+fmtQty(walletBal[t.sym]||0)+" "+t.sym+" · 账户余额 "+fmtQty(mine[t.sym]||0)+" "+t.sym+extra)
     :"连接钱包后显示你的钱包余额和账户余额。";
@@ -432,14 +442,17 @@ function renderBalLine(){
 function renderRecords(){
   if(!eventsCache.length){$("records").innerHTML='<p class="addr">暂无记录。</p>';return;}
   var symByAddr={};TOKENS.forEach(function(t){symByAddr[t.addr.toLowerCase()]=t.sym;});
-  $("records").innerHTML=eventsCache.slice(-20).reverse().map(function(ev){
+  var shown=recordsExpanded?eventsCache.slice().reverse():eventsCache.slice(-5).reverse();
+  $("records").innerHTML=shown.map(function(ev){
     var sym=symByAddr[ev.token.toLowerCase()]||short(ev.token);
     if(ev.type==="swap"){var symOut=symByAddr[ev.tokenOut.toLowerCase()]||short(ev.tokenOut);
       return '<div class="rec"><div><b>兑换 '+sym+" → "+symOut+'</b><div class="who">'+short(ev.user)+" · 区块 "+ev.block+'</div></div>'
       +'<div class="amt">'+fmtQty(ev.qty)+" → "+fmtQty(ev.qtyOut)+"</div></div>";}
     return '<div class="rec"><div><b>'+(ev.type==="in"?"转入":"转出")+" "+sym+'</b><div class="who">'+short(ev.user)+" · 区块 "+ev.block+'</div></div>'
       +'<div class="amt '+(ev.type==="in"?"plus":"minus")+'">'+(ev.type==="in"?"+":"−")+fmtQty(ev.qty)+"</div></div>";
-  }).join("");
+  }).join("")
+    +(eventsCache.length>5?'<div class="rec"><a href="javascript:void(0)" id="recordsToggle">'+(recordsExpanded?"收起记录":"展开全部记录（还有 "+(eventsCache.length-5)+" 笔）")+'</a></div>':"");
+  var rt=$("recordsToggle");if(rt)rt.onclick=function(){recordsExpanded=!recordsExpanded;renderRecords();};
 }
 function curvePoints(){
   var qty={};TOKENS.forEach(function(t){qty[t.sym]=0;});
@@ -495,26 +508,6 @@ window.addEventListener("resize",drawChart);
 function renderSetup(){
   var isMgr=vault&&account&&vaultOwner&&account.toLowerCase()===vaultOwner.toLowerCase();
   $("managerCard").classList.toggle("hidden",!isMgr);
-  if(!isMgr){$("setupCard").classList.add("hidden");return;}
-  $("setupCard").classList.remove("hidden");
-  var html="";
-  if(mkReady===false){
-    html+='<div class="warn">MK 还没把本账户加入白名单：现在普通用户存取 MK 会被 MK 合约拒绝。加入白名单后，任何人可通过本账户存取 MK 且免 MK 转账费；这不会开放 MK 的池子交易。</div>'
-      +'<button class="btn btn-navy" id="mkSetupBtn">把账户加入 MK 白名单</button>';
-  }else if(mkReady===true){html+='<div class="ok">MK 白名单已设置，MK 可正常存取且免转账费。</div>';}
-  if(nymkReady===false){
-    html+='<div class="warn">NYMK 还没对本账户免税：存取会被扣 0.3% 税。设为免税后存取全额到账。</div>'
-      +'<button class="btn btn-navy" id="nymkSetupBtn">把账户设为 NYMK 免税</button>';
-  }else if(nymkReady===true){html+='<div class="ok">NYMK 免税已设置。</div>';}
-  html+='<div class="status" id="setupStatus"></div>';
-  $("setupBody").innerHTML=html;
-  var b1=$("mkSetupBtn");if(b1)b1.onclick=function(){setupTx(tokenContract(TOKENS[1],signer).setWhitelist(vault,true),"MK 白名单");};
-  var b2=$("nymkSetupBtn");if(b2)b2.onclick=function(){setupTx(tokenContract(TOKENS[2],signer).setTaxExempt(vault,true),"NYMK 免税");};
-}
-async function setupTx(promise,label){
-  var st=$("setupStatus");
-  try{st.textContent="请在钱包确认 "+label+"…";var tx=await promise;st.innerHTML="已发送，等待确认… "+txLink(tx.hash);await tx.wait();st.textContent=label+" 设置完成。";await refresh();}
-  catch(e){st.textContent=label+" 失败："+errText(e);}
 }
 function txLink(h){return '<a href="https://www.oklink.com/x-layer/tx/'+h+'" target="_blank" rel="noopener">查看交易</a>';}
 function errText(e){return (e&&(e.shortMessage||e.reason||e.message)||"未知错误").slice(0,200);}
@@ -610,7 +603,8 @@ function renderSwapQuote(){
   if(swapFrom===swapTo){el.textContent="请选择不同的兑换方向。"+reserveTxt;return;}
   if(!pf||pf.usd===null||!pt||pt.usd===null){el.textContent="价格未设置或已过期，兑换暂停。"+reserveTxt;return;}
   if(!amt||amt<=0){el.textContent="输入数量显示报价。1 "+from.sym+" ≈ "+fmtQty(pf.usd/pt.usd*0.997)+" "+to.sym+"（含 0.3% 手续费）· "+reserveTxt;return;}
-  el.textContent="预计换得 "+fmtQty(amt*pf.usd/pt.usd*0.997)+" "+to.sym+"（含 0.3% 手续费）· 我的 "+from.sym+" 份额价值 "+fmtQty(mine[from.sym]||0)+" · "+reserveTxt;
+  el.textContent="预计换得 "+fmtQty(amt*pf.usd/pt.usd*0.997)+" "+to.sym+"（含 0.3% 手续费）· 我的 "+from.sym+" 份额价值 "+fmtQty(mine[from.sym]||0)+" · "+reserveTxt
+    +(to.sym==="MK"&&mkWhitelisted===false?"。注意：你不在 MK 白名单内，换得的 MK 份额暂时无法提现。":"");
 }
 $("swapAmount").addEventListener("input",renderSwapQuote);
 $("swapBtn").onclick=async function(){
