@@ -490,6 +490,12 @@
     .char:hover .ava{transform:translateY(-4px) scale(1.06)}
     .char b{display:block;margin-top:8px;font-size:.86rem;color:var(--ink-blue)}
     .char small{display:block;font-size:.7rem;color:#8a6d1f;letter-spacing:.06em}
+
+    /* 恢复上下滚动 */
+    html{scroll-behavior:smooth}
+    .page{display:block!important}
+    .page-nav,.page-dots{display:none!important}
+    section[id]{scroll-margin-top:84px}
   </style>
 </head>
 
@@ -755,6 +761,17 @@
           <h2 class="section-title">三个最能代表当前方向的作品入口</h2>
           <p class="section-desc">替换作品名、平台 ID 和链接后，可以直接作为别人了解你的精选项目区。</p>
         </div>
+        <div class="hud-panel content-panel reveal" style="margin-bottom:22px">
+          <h3 class="panel-title">新书上架 / NEW NOVEL</h3>
+          <h4 style="font-family:'Songti SC','SimSun',serif;color:var(--ink-blue);font-size:1.35rem;margin:8px 0 2px">《金融神战从一个充电宝爆炸开始》</h4>
+          <p class="section-desc" style="margin:0 0 6px">The Financial War of Gods Begins with a Power Bank Explosion · 240 章 · 约 73 万字</p>
+          <p style="color:#3a5a7c">502 寝室十二个人，一场充电宝爆炸，把江驰卷进秤与账两位神明的金融战争。中文版全文开放下载，英文版翻译进行中，GitHub 仓库筹备上线。</p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px">
+            <a class="btn btn-primary" href="/financial-war-of-gods-cn.txt" download>下载中文版全文（TXT）↓</a>
+            <a class="btn btn-secondary" href="https://github.com/Tgihg" target="_blank" rel="noopener noreferrer">GitHub 主页 →</a>
+          </div>
+        </div>
+
         <div class="works-grid" data-stagger>
           <article class="hud-panel work-card reveal">
             <div class="work-cover cover-pink"><span class="work-code">NOVEL / 01</span><span class="work-icon">📖</span></div>
@@ -950,70 +967,5 @@
     })();
   </script>
 
-  <script>
-    (function(){
-      var pages=[
-        {id:'home',label:'首页',els:['.hero']},
-        {id:'about',label:'关于',els:['#about']},
-        {id:'experience',label:'经历',els:['#experience']},
-        {id:'skills',label:'技能',els:['#skills','#portfolio']},
-        {id:'archive',label:'档案',els:['#archive']},
-        {id:'works',label:'作品',els:['#works']},
-        {id:'projects',label:'项目',els:['#projects']},
-        {id:'contact',label:'联系',els:['#contact']}
-      ];
-      pages.forEach(function(pg){pg.nodes=[];pg.els.forEach(function(sel){var n=document.querySelector(sel);if(n){n.classList.add('page');pg.nodes.push(n);}});});
-      var main=document.querySelector('main');
-      var nav=document.createElement('div');nav.className='page-nav';
-      var prev=document.createElement('button');var next=document.createElement('button');
-      nav.appendChild(prev);nav.appendChild(next);main.appendChild(nav);
-      var dots=document.createElement('div');dots.className='page-dots';
-      pages.forEach(function(){dots.appendChild(document.createElement('i'));});
-      main.appendChild(dots);
-      var cur=0;
-      function show(i,push){
-        cur=Math.max(0,Math.min(pages.length-1,i));
-        pages.forEach(function(pg,idx){pg.nodes.forEach(function(n){n.classList.toggle('active',idx===cur);});});
-        document.querySelectorAll('.nav-links a').forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+pages[cur].id);});
-        Array.prototype.forEach.call(dots.children,function(d,idx){d.classList.toggle('on',idx===cur);});
-        prev.disabled=cur===0;next.disabled=cur===pages.length-1;
-        prev.textContent=cur>0?'← '+pages[cur-1].label:'← 已是第一页';
-        next.textContent=cur<pages.length-1?pages[cur+1].label+' →':'已是最后一页 →';
-        pages[cur].nodes.forEach(function(n){n.querySelectorAll('.reveal').forEach(function(r){r.classList.add('is-visible');});var sg=n.querySelector('#skill-grid');if(sg)sg.classList.add('in-view');});
-        window.scrollTo({top:0,behavior:'instant'});
-        if(push&&location.hash!=='#'+pages[cur].id)history.pushState(null,'','#'+pages[cur].id);
-        document.title='刘德华的个人主页 · '+pages[cur].label;
-      }
-      prev.onclick=function(){show(cur-1,true);};
-      next.onclick=function(){show(cur+1,true);};
-      document.querySelectorAll('.nav-links a,.brand').forEach(function(a){
-        a.addEventListener('click',function(e){
-          var href=a.getAttribute('href')||'';
-          var id=href==='#top'?'home':href.replace('#','');
-          var idx=pages.findIndex(function(pg){return pg.id===id;});
-          if(idx>=0){e.preventDefault();show(idx,true);}
-        });
-      });
-      document.querySelectorAll('a[href^="#"]').forEach(function(a){
-        if(a.closest('.nav-links')||a.classList.contains('brand'))return;
-        a.addEventListener('click',function(e){
-          var id=a.getAttribute('href').replace('#','');
-          var idx=pages.findIndex(function(pg){return pg.id===id;});
-          if(idx>=0){e.preventDefault();show(idx,true);}
-        });
-      });
-      window.addEventListener('hashchange',function(){
-        var id=location.hash.replace('#','')||'home';
-        var idx=pages.findIndex(function(pg){return pg.id===id;});
-        if(idx>=0&&idx!==cur)show(idx,false);
-      });
-      document.addEventListener('keydown',function(e){
-        if(e.key==='ArrowRight')show(cur+1,true);
-        if(e.key==='ArrowLeft')show(cur-1,true);
-      });
-      var start=pages.findIndex(function(pg){return pg.id===(location.hash.replace('#','')||'home');});
-      show(start>=0?start:0,false);
-    })();
-  </script>
 </body>
 </html>
