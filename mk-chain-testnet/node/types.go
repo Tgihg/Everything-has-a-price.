@@ -896,6 +896,11 @@ type Block struct {
 	Hash             string   `json:"hash"`
 	ProposerSig      string   `json:"proposer_sig_hex"`       // Ed25519 签名
 	ProposerMLDSASig string   `json:"proposer_mldsa_sig_hex"` // ML-DSA-44 签名
+	// Pruned 仅本地标记：该区块已按修剪策略剥离投票与提议者签名
+	// （见 storage.go）。不参与 JSON/P2P 传输——网络上收到的区块
+	// Pruned 恒为 false，提议者签名校验不会被对端绕过；只有本地
+	// blocks.jsonl 重放时才可能为 true。
+	Pruned bool `json:"-"`
 }
 
 func (b *Block) ComputeHash() string {
@@ -1104,27 +1109,32 @@ func ValidateBlockStructure(chainID string, set []GenesisValidator, b *Block) er
 			return errors.New("prev_voters must be sorted and unique")
 		}
 	}
-	pub, err := hex.DecodeString(proposer.PubKeyHex)
-	if err != nil || len(pub) != ed25519.PublicKeySize {
-		return errors.New("bad proposer ed25519 pubkey in validator set")
-	}
-	mlPub, err := hex.DecodeString(proposer.MLDSAPubHex)
-	if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
-		return errors.New("bad proposer mldsa pubkey in validator set")
-	}
-	sig, err := hex.DecodeString(b.ProposerSig)
-	if err != nil {
-		return errors.New("bad proposer ed25519 signature encoding")
-	}
-	mlSig, err := hex.DecodeString(b.ProposerMLDSASig)
-	if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
-		return errors.New("missing/bad proposer mldsa signature: hybrid signature required")
-	}
-	// 新提议 v3 签名（绑轮次）；旧链已确认区块 v2 签名重放兼容。
-	// 注意：v2 签名拼不出双签证据（证据只认 v3），兼容不引入误罚。
-	if !mapkcrypto.VerifyHybrid(pub, mlPub, b.SignBytes(), sig, mlSig) &&
-		!mapkcrypto.VerifyHybrid(pub, mlPub, b.legacySignBytes(), sig, mlSig) {
-		return errors.New("proposer hybrid signature verification failed")
+	// 修剪过的本地区块已剥离提议者签名：跳过签名校验，但哈希链、
+	// 提议者轮转、奖励、prev_voters 与交易签名仍逐项校验（见上/下）。
+	// Pruned 不经网络传输，对端无法借此绕过签名校验。
+	if !b.Pruned {
+		pub, err := hex.DecodeString(proposer.PubKeyHex)
+		if err != nil || len(pub) != ed25519.PublicKeySize {
+			return errors.New("bad proposer ed25519 pubkey in validator set")
+		}
+		mlPub, err := hex.DecodeString(proposer.MLDSAPubHex)
+		if err != nil || len(mlPub) != mapkcrypto.MLDSAPublicKeySize {
+			return errors.New("bad proposer mldsa pubkey in validator set")
+		}
+		sig, err := hex.DecodeString(b.ProposerSig)
+		if err != nil {
+			return errors.New("bad proposer ed25519 signature encoding")
+		}
+		mlSig, err := hex.DecodeString(b.ProposerMLDSASig)
+		if err != nil || len(mlSig) != mapkcrypto.MLDSASignatureSize {
+			return errors.New("missing/bad proposer mldsa signature: hybrid signature required")
+		}
+		// 新提议 v3 签名（绑轮次）；旧链已确认区块 v2 签名重放兼容。
+		// 注意：v2 签名拼不出双签证据（证据只认 v3），兼容不引入误罚。
+		if !mapkcrypto.VerifyHybrid(pub, mlPub, b.SignBytes(), sig, mlSig) &&
+			!mapkcrypto.VerifyHybrid(pub, mlPub, b.legacySignBytes(), sig, mlSig) {
+			return errors.New("proposer hybrid signature verification failed")
+		}
 	}
 	for _, tx := range b.Txs {
 		if EffectiveChainID(tx.ChainID) != EffectiveChainID(chainID) {
@@ -1142,6 +1152,9 @@ func ValidateBlockStructure(chainID string, set []GenesisValidator, b *Block) er
 
 // ValidateVotes 校验投票集合达到 2/3 以上且无重复投票者（set 为该高度生效集）
 func ValidateVotes(chainID string, set []GenesisValidator, b *Block, votes []*Vote) error {
+	if b.Pruned {
+		return fmt.Errorf("block %d is pruned (votes stripped): cannot validate quorum, sync from an archive node (--prune-keep-blocks 0)", b.Height)
+	}
 	seen := map[string]bool{}
 	for _, v := range votes {
 		if EffectiveChainID(v.ChainID) != EffectiveChainID(chainID) {

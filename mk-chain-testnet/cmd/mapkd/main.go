@@ -243,9 +243,13 @@ func cmdNode(args []string) error {
 	dataDir := fs.String("data", "", "数据目录")
 	apiAddr := fs.String("api", "", "HTTP API 监听地址，可空")
 	blockTimeMs := fs.Int("block-time-ms", types.BlockTimeSeconds*1000, "出块间隔毫秒（定版 2000）")
+	pruneKeep := fs.Int64("prune-keep-blocks", node.DefaultPruneKeepBlocks, "保留完整投票/签名的最近区块数，窗口外剥离瘦身；0=归档模式永不修剪（可供新节点完整同步）")
 	fs.Parse(args)
 	if *keyPath == "" || *dataDir == "" {
 		return fmt.Errorf("--key and --data required")
+	}
+	if *pruneKeep < 0 {
+		return fmt.Errorf("--prune-keep-blocks must be >= 0 (0 = archive)")
 	}
 	genesis, err := node.LoadGenesis(*genesisPath)
 	if err != nil {
@@ -262,8 +266,9 @@ func cmdNode(args []string) error {
 	n, err := node.NewNode(node.Config{
 		Genesis: genesis, Key: key, Listen: *listen, Peers: peers,
 		DataDir: *dataDir, APIAddr: *apiAddr,
-		BlockTime: time.Duration(*blockTimeMs) * time.Millisecond,
-		Logger:    log.New(os.Stdout, "["+key.Name+"] ", log.LstdFlags|log.Lmicroseconds),
+		BlockTime:       time.Duration(*blockTimeMs) * time.Millisecond,
+		PruneKeepBlocks: *pruneKeep,
+		Logger:          log.New(os.Stdout, "["+key.Name+"] ", log.LstdFlags|log.Lmicroseconds),
 	})
 	if err != nil {
 		return err
