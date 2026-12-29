@@ -243,6 +243,10 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 		},
 		"block_time_seconds": types.BlockTimeSeconds,
 		"min_fee_umk":        types.MinFeeUMK,
+		// 磁盘修剪状态：prune_keep_blocks=0 为归档节点；
+		// earliest_full_height 之前区块已剥离投票/签名，不能供完整同步
+		"prune_keep_blocks":    n.cfg.PruneKeepBlocks,
+		"earliest_full_height": EarliestFullHeight(n.blocks),
 	})
 }
 
@@ -287,6 +291,7 @@ func (n *Node) handleBlock(w http.ResponseWriter, r *http.Request) {
 					"reward_umk": cb.Block.RewardUMK, "reward_mk": formatMK(cb.Block.RewardUMK),
 					"tx_count": len(txs), "txs": txs,
 					"hash": cb.Block.Hash, "proposer_sig_hex": cb.Block.ProposerSig, "proposer_mldsa_sig_hex": cb.Block.ProposerMLDSASig,
+					"pruned": cb.Block.Pruned, // true = 投票/提议签名已按修剪策略剥离
 				},
 				"votes": cb.Votes, "vote_count": len(cb.Votes),
 			})

@@ -33,6 +33,12 @@ type Config struct {
 	APIAddr   string        // HTTP API 监听地址，可空
 	BlockTime time.Duration // 出块间隔，默认 2 秒
 	Logger    *log.Logger
+	// PruneKeepBlocks 保留完整签名数据的最近区块数，窗口外区块剥离
+	// 投票与提议者签名（见 storage.go）。0 = 归档模式，永不修剪，
+	// 可为新节点提供完整同步；修剪过的节点会拒绝修剪区的同步请求
+	// 并明确报错，新节点须改从归档节点同步。CLI 默认
+	// DefaultPruneKeepBlocks，库内零值保持归档（安全默认）。
+	PruneKeepBlocks int64
 	// ---- P2P 防护（0 = 默认值）----
 	MaxPeersPerIP    int           // 单 IP 连接数上限，默认 16（同机多节点双向连接需留余量）
 	MaxPeers         int           // 总连接数上限，默认 64
@@ -118,6 +124,14 @@ type syncResponse struct {
 	Blocks []*CommittedBlock `json:"blocks"`
 }
 
+// syncErrorMsg 同步拒绝通知：请求区间落入本机已修剪区时明确告知
+// 请求方改从归档节点同步，而不是发残缺区块让对方静默降标准。
+type syncErrorMsg struct {
+	FromHeight         int64  `json:"from_height"`
+	EarliestFullHeight int64  `json:"earliest_full_height"`
+	Reason             string `json:"reason"`
+}
+
 type peerConn struct {
 	conn      net.Conn
 	mu        sync.Mutex
@@ -163,25 +177,26 @@ type Node struct {
 	cfg    Config
 	logger *log.Logger
 
-	mu          sync.Mutex
-	state       *State
-	blocks      []*CommittedBlock
-	mempool     map[string]*Tx
-	txIndex     map[string]*txIndexEntry    // 已确认交易索引，启动时由区块重建、确认时增量更新
-	proposals   map[string]*Block           // blockHash -> block（当前高度）
-	votes       map[string]map[string]*Vote // blockHash -> voter -> vote
-	lastVotes   map[string]*Vote            // 最新已确认区块的投票（下一块写入 prev_voters）
-	voteHist    map[string]*Vote            // "height|round|voter" -> 首见投票（同轮次双签检测）
-	propHist    map[string]*Block           // "height|round|proposer" -> 首见提议（同轮次双签检测）
-	votedHeight int64
-	votedRound  int64 // 本高度已投票的轮次；更高轮次可改投（-1 = 本高度未投）
-	votedHash   string
-	round       int64
-	roundStart  time.Time // 当前轮次开始时刻（轮次超时判定，与 round 数值解耦）
-	heightStart time.Time
-	proposed    map[string]bool // height/round 已提议
-	seen        map[string]bool // gossip 去重
-	peers       map[*peerConn]bool
+	mu           sync.Mutex
+	state        *State
+	blocks       []*CommittedBlock
+	mempool      map[string]*Tx
+	txIndex      map[string]*txIndexEntry    // 已确认交易索引，启动时由区块重建、确认时增量更新
+	proposals    map[string]*Block           // blockHash -> block（当前高度）
+	votes        map[string]map[string]*Vote // blockHash -> voter -> vote
+	lastVotes    map[string]*Vote            // 最新已确认区块的投票（下一块写入 prev_voters）
+	voteHist     map[string]*Vote            // "height|round|voter" -> 首见投票（同轮次双签检测）
+	propHist     map[string]*Block           // "height|round|proposer" -> 首见提议（同轮次双签检测）
+	votedHeight  int64
+	votedRound   int64 // 本高度已投票的轮次；更高轮次可改投（-1 = 本高度未投）
+	votedHash    string
+	round        int64
+	roundStart   time.Time // 当前轮次开始时刻（轮次超时判定，与 round 数值解耦）
+	heightStart  time.Time
+	proposed     map[string]bool // height/round 已提议
+	seen         map[string]bool // gossip 去重
+	peers        map[*peerConn]bool
+	pruneRunning bool // 异步修剪进行中（持 mu 读写）
 
 	listener net.Listener
 	apiSrv   *http.Server
@@ -224,6 +239,23 @@ func NewNode(cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 启动时按当前修剪窗口收紧一次（运维调小 --prune-keep-blocks 后
+	// 重启即生效，不必等运行中修剪周期）。归档模式（0）跳过。
+	if cutoff := pruneCutoff(state.Height, cfg.PruneKeepBlocks); cutoff > 0 {
+		newly := 0
+		for _, cb := range blocks {
+			if cb.Block.Height <= cutoff && !cb.Block.Pruned {
+				stripForPrune(cb)
+				newly++
+			}
+		}
+		if _, err := PruneChainFile(cfg.DataDir, cfg.PruneKeepBlocks, state.Height); err != nil {
+			return nil, fmt.Errorf("startup prune: %w", err)
+		}
+		if newly > 0 {
+			cfg.Logger.Printf("启动修剪：剥离 %d 个旧区块的投票/签名（保留最近 %d 块完整数据）", newly, cfg.PruneKeepBlocks)
+		}
+	}
 	n := &Node{
 		cfg: cfg, logger: cfg.Logger,
 		state: state, blocks: blocks, txIndex: map[string]*txIndexEntry{},
@@ -241,7 +273,10 @@ func NewNode(cfg Config) (*Node, error) {
 		for _, v := range cb.Votes {
 			n.voteHist[fmt.Sprintf("%d|%d|%s", v.Height, v.Round, v.Voter)] = v
 		}
-		n.propHist[fmt.Sprintf("%d|%d|%s", cb.Block.Height, cb.Block.Round, cb.Block.Proposer)] = cb.Block
+		if !cb.Block.Pruned {
+			// 修剪区块提议签名已剥离，进双签历史也拼不出证据，不收录
+			n.propHist[fmt.Sprintf("%d|%d|%s", cb.Block.Height, cb.Block.Round, cb.Block.Proposer)] = cb.Block
+		}
 	}
 	if len(blocks) > 0 {
 		for _, v := range blocks[len(blocks)-1].Votes {
@@ -581,6 +616,36 @@ func (n *Node) gossipOnce(key string, env *msgEnvelope, except *peerConn) {
 	n.broadcast(env, except)
 }
 
+// serveSync 处理同步请求：从 fromHeight 起最多发 500 块。
+// 若 fromHeight 落入本机已修剪区，明确拒绝并告知最早完整高度——
+// 请求方须改从归档节点（--prune-keep-blocks 0）同步，本机绝不
+// 发送剥离签名的残缺区块让对方降低验证标准。
+func (n *Node) serveSync(p *peerConn, fromHeight int64) {
+	n.mu.Lock()
+	earliest := EarliestFullHeight(n.blocks)
+	if fromHeight < earliest {
+		n.mu.Unlock()
+		payload, _ := json.Marshal(syncErrorMsg{
+			FromHeight:         fromHeight,
+			EarliestFullHeight: earliest,
+			Reason:             "requested range is pruned on this node (votes/signatures stripped); sync from an archive node (--prune-keep-blocks 0)",
+		})
+		p.send(&msgEnvelope{Type: "sync_error", From: n.ID(), Payload: payload})
+		n.logger.Printf("拒绝同步请求 from=%s height=%d：本机已修剪至 %d（最早完整高度 %d），对方须从归档节点同步", p.id, fromHeight, earliest-1, earliest)
+		return
+	}
+	var toSend []*CommittedBlock
+	for _, cb := range n.blocks {
+		if cb.Block.Height >= fromHeight && len(toSend) < 500 {
+			toSend = append(toSend, cb)
+		}
+	}
+	n.mu.Unlock()
+	if len(toSend) > 0 {
+		n.sendSyncBlocks(p, toSend)
+	}
+}
+
 // sendSyncBlocks 分批发送同步区块（每批最多 50 块），避免单条消息超上限
 func (n *Node) sendSyncBlocks(p *peerConn, blocks []*CommittedBlock) {
 	for i := 0; i < len(blocks); i += 50 {
@@ -671,22 +736,12 @@ func (n *Node) handleMsg(p *peerConn, env *msgEnvelope) bool {
 			p.encrypted = true // 此后发送全部加密帧
 			p.mu.Unlock()
 			n.logger.Printf("节点认证通过 id=%s from=%s height=%d", h.NodeID, p.conn.RemoteAddr(), h.Height)
-			n.mu.Lock()
-			myHeight := n.state.Height
-			var toSend []*CommittedBlock
-			if myHeight > h.Height {
-				for _, cb := range n.blocks {
-					if cb.Block.Height > h.Height && len(toSend) < 500 {
-						toSend = append(toSend, cb)
-					}
-				}
-			}
-			n.mu.Unlock()
+			myHeight := n.Height()
 			if h.Height > myHeight {
 				req, _ := json.Marshal(syncRequest{FromHeight: myHeight + 1})
 				p.send(&msgEnvelope{Type: "sync_request", From: n.ID(), Payload: req})
-			} else if len(toSend) > 0 {
-				n.sendSyncBlocks(p, toSend)
+			} else if myHeight > h.Height {
+				n.serveSync(p, h.Height+1)
 			}
 			return true
 		default:
@@ -706,16 +761,12 @@ func (n *Node) handleMsg(p *peerConn, env *msgEnvelope) bool {
 		if json.Unmarshal(env.Payload, &req) != nil {
 			return true
 		}
-		n.mu.Lock()
-		var toSend []*CommittedBlock
-		for _, cb := range n.blocks {
-			if cb.Block.Height >= req.FromHeight && len(toSend) < 500 {
-				toSend = append(toSend, cb)
-			}
-		}
-		n.mu.Unlock()
-		if len(toSend) > 0 {
-			n.sendSyncBlocks(p, toSend)
+		n.serveSync(p, req.FromHeight)
+	case "sync_error":
+		var se syncErrorMsg
+		if json.Unmarshal(env.Payload, &se) == nil {
+			n.logger.Printf("同步被对端拒绝 from=%s 请求高度=%d 对方最早完整高度=%d：%s（须改连归档节点 --prune-keep-blocks 0 同步）",
+				p.id, se.FromHeight, se.EarliestFullHeight, se.Reason)
 		}
 	case "sync_response":
 		var resp syncResponse
@@ -1127,6 +1178,11 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 		}
 		return false
 	}
+	if len(cb.Votes) == 0 || cb.Block.ProposerSig == "" || cb.Block.ProposerMLDSASig == "" {
+		// 对端发来修剪形态的残缺区块：明确拒绝，不降低验证标准
+		n.logger.Printf("拒绝确认 height=%d: 区块缺投票/提议者签名（疑似修剪节点数据），须从归档节点（--prune-keep-blocks 0）同步", cb.Block.Height)
+		return false
+	}
 	set := n.state.ValidatorSetFor(cb.Block.Height)
 	if err := ValidateVotes(n.cfg.Genesis.ChainID, set, cb.Block, cb.Votes); err != nil {
 		n.logger.Printf("拒绝确认 height=%d: %v", cb.Block.Height, err)
@@ -1238,7 +1294,70 @@ func (n *Node) tryCommit(cb *CommittedBlock, from *peerConn) bool {
 	n.logger.Printf("确认区块 height=%d proposer=%s txs=%d votes=%d/%d hash=%s",
 		cb.Block.Height, proposerName, len(cb.Block.Txs), len(cb.Votes),
 		len(set), cb.Block.Hash[:12])
+	n.maybePruneAsyncLocked(cb.Block.Height)
 	return true
+}
+
+// maybePruneAsyncLocked 运行中异步修剪（调用方持 mu）：每隔一段高度
+// 把窗口外区块剥离投票/签名。第一阶段（读文件+写临时文件）无锁执行，
+// 不阻塞共识；第二阶段持 mu 把快照后新块补进临时文件并原子 rename，
+// 与 AppendBlock 互斥，不丢块。修剪间隔随窗口缩放，避免频繁重写大文件。
+func (n *Node) maybePruneAsyncLocked(height int64) {
+	keep := n.cfg.PruneKeepBlocks
+	if keep <= 0 || n.pruneRunning {
+		return
+	}
+	interval := keep / 5
+	if interval > 10000 {
+		interval = 10000
+	}
+	if interval < 10 {
+		interval = 10
+	}
+	if height%interval != 0 {
+		return
+	}
+	cutoff := pruneCutoff(height, keep)
+	if cutoff <= 0 {
+		return
+	}
+	newly := 0
+	for _, cb := range n.blocks {
+		if cb.Block.Height <= cutoff && !cb.Block.Pruned {
+			stripForPrune(cb)
+			newly++
+		}
+	}
+	if newly == 0 {
+		return
+	}
+	n.pruneRunning = true
+	snapshotTip := height
+	dataDir := n.cfg.DataDir
+	go func() {
+		tmpPath, fileNewly, err := preparePrunedTemp(dataDir, cutoff, snapshotTip)
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.pruneRunning = false
+		if err != nil {
+			n.logger.Printf("异步修剪失败（数据未改动，下个周期重试）: %v", err)
+			return
+		}
+		if tmpPath == "" {
+			return
+		}
+		var extra []*CommittedBlock
+		for _, cb := range n.blocks {
+			if cb.Block.Height > snapshotTip {
+				extra = append(extra, cb)
+			}
+		}
+		if err := finalizePrunedTemp(dataDir, tmpPath, extra); err != nil {
+			n.logger.Printf("异步修剪收尾失败（原文件完好，下个周期重试）: %v", err)
+			return
+		}
+		n.logger.Printf("异步修剪完成：剥离 %d 个旧区块（cutoff=%d，保留最近 %d 块完整数据）", fileNewly, cutoff, keep)
+	}()
 }
 
 // ---------- mempool 与交易提交 ----------

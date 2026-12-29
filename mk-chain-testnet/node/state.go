@@ -1008,6 +1008,11 @@ func blocksPath(dataDir string) string { return filepath.Join(dataDir, "blocks.j
 func statePath(dataDir string) string  { return filepath.Join(dataDir, "state.json") }
 
 // LoadChain 从数据目录重放已确认区块恢复状态。无数据则返回创世状态。
+// 逐行兼容旧格式与 v2 紧凑格式（见 storage.go）。修剪过的区块跳过
+// 投票 quorum 与提议者签名校验（签名已剥离），但哈希链、提议者轮转、
+// 奖励、prev_voters、交易签名与状态转移仍逐块校验；修剪段的完整性
+// 由其后未修剪区块的 prev_hash 链与全网 tip 哈希锚定——本地文件被
+// 篡改重算哈希链会导致 tip 与对端不一致而无法继续共识，不会静默分叉。
 func LoadChain(g *Genesis, dataDir string) (*State, []*CommittedBlock, error) {
 	state := GenesisState(g)
 	var blocks []*CommittedBlock
@@ -1026,22 +1031,24 @@ func LoadChain(g *Genesis, dataDir string) (*State, []*CommittedBlock, error) {
 		if len(line) == 0 {
 			continue
 		}
-		var cb CommittedBlock
-		if err := json.Unmarshal(line, &cb); err != nil {
+		cb, err := decodeStoredLine(line, state.ValidatorSetFor)
+		if err != nil {
 			return nil, nil, fmt.Errorf("corrupt blocks.jsonl: %w", err)
 		}
-		if err := ValidateVotes(state.ChainID, state.ValidatorSetFor(cb.Block.Height), cb.Block, cb.Votes); err != nil {
-			return nil, nil, fmt.Errorf("stored block %d votes invalid: %w", cb.Block.Height, err)
+		if !cb.Block.Pruned {
+			if err := ValidateVotes(state.ChainID, state.ValidatorSetFor(cb.Block.Height), cb.Block, cb.Votes); err != nil {
+				return nil, nil, fmt.Errorf("stored block %d votes invalid: %w", cb.Block.Height, err)
+			}
 		}
 		if err := state.ValidateAndApplyBlock(cb.Block); err != nil {
 			return nil, nil, fmt.Errorf("stored block %d invalid: %w", cb.Block.Height, err)
 		}
-		blocks = append(blocks, &cb)
+		blocks = append(blocks, cb)
 	}
 	return state, blocks, sc.Err()
 }
 
-// AppendBlock 追加已确认区块到 blocks.jsonl 并刷新 state.json 快照
+// AppendBlock 以 v2 紧凑格式追加已确认区块到 blocks.jsonl 并刷新 state.json 快照
 func AppendBlock(dataDir string, cb *CommittedBlock, state *State) error {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return err
@@ -1050,7 +1057,7 @@ func AppendBlock(dataDir string, cb *CommittedBlock, state *State) error {
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(cb)
+	b, err := encodeStoredBlock(cb)
 	if err != nil {
 		f.Close()
 		return err
