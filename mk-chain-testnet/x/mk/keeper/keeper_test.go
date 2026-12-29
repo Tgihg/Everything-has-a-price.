@@ -46,7 +46,7 @@ func TestValidatorCap(t *testing.T) {
 		}
 	}
 	if err := vs.Register("mapk1extra", types.ValidatorMinStakeUMK); err == nil {
-		t.Error("超过 105 个验证者应被拒绝")
+		t.Error("超过 14 个验证者应被拒绝")
 	}
 }
 

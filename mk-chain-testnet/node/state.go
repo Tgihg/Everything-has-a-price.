@@ -255,7 +255,7 @@ func genesisSetWithWeight(g *Genesis) []GenesisValidator {
 
 // CandidateSet 由当前质押状态计算候选活跃集：未解绑、未监禁、未除名、
 // 自质押 >= 12000 MK（防空壳验证者：只有委托、没有自质押不能进集），
-// 按总权重（自质押+委托）降序（同权重按地址升序）取前 105；
+// 按总权重（自质押+委托）降序（同权重按地址升序）取前 14；
 // 返回集按地址排序（轮转用）。
 func (s *State) CandidateSet() []GenesisValidator {
 	type cand struct {

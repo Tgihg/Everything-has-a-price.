@@ -43,13 +43,13 @@ func NewValidatorSet() *ValidatorSet {
 	return &ValidatorSet{validators: map[string]*Validator{}}
 }
 
-// Register 注册验证者：质押须 ≥12,000 MK，总数 ≤105
+// Register 注册验证者：质押须 ≥12,000 MK，总数 ≤14
 func (vs *ValidatorSet) Register(addr string, stakeUMK int64) error {
 	if stakeUMK < types.ValidatorMinStakeUMK {
 		return errors.New("stake below minimum 12000 MK")
 	}
 	if _, exists := vs.validators[addr]; !exists && len(vs.validators) >= types.MaxValidators {
-		return errors.New("validator set full (max 105)")
+		return errors.New("validator set full (max 14)")
 	}
 	vs.validators[addr] = &Validator{Address: addr, StakeUMK: stakeUMK}
 	return nil

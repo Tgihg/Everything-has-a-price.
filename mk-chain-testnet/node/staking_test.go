@@ -110,12 +110,12 @@ func TestStakeDelayAndCandidate(t *testing.T) {
 	}
 }
 
-func TestCandidateTop105(t *testing.T) {
+func TestCandidateTop14(t *testing.T) {
 	g, _, _ := testGenesis(t, 4)
 	s := GenesisState(g)
-	// 106 个候选，质押额递增；最小的应被挤出 105 上限
+	// MaxValidators+1 个候选，质押额递增；最小的应被挤出上限
 	var smallest string
-	for i := 0; i < 106; i++ {
+	for i := 0; i < types.MaxValidators+1; i++ {
 		k, _ := GenerateKey(fmt.Sprintf("cand%d", i))
 		amt := types.ValidatorMinStakeUMK + int64(i)*1_000_000
 		s.Stakes[k.Address] = &StakeInfo{AmountUMK: amt, PubKeyHex: k.PubKeyHex, MLDSAPubHex: k.MLDSAPubHex, Name: k.Name}
@@ -128,7 +128,7 @@ func TestCandidateTop105(t *testing.T) {
 		t.Fatalf("candidate set = %d, want %d", len(set), types.MaxValidators)
 	}
 	if SetContains(set, smallest) {
-		t.Error("smallest staker should be excluded beyond top 105")
+		t.Error("smallest staker should be excluded beyond top 14")
 	}
 }
 

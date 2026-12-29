@@ -183,7 +183,7 @@ async function refresh() {
     const pending = (vals.pending_valsets || []).map(p =>
       `高度 ${p.effective_height} 起验证者变为 ${p.validators} 名`).join('；');
     $('quorumHint').textContent =
-      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 105}，自质押门槛 ${vals.min_stake_mk || '12000'} MK，按总权重=自质押+委托排序），全网委托总额 ${vals.total_delegated_mk || '0'} MK，` +
+      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 14}，自质押门槛 ${vals.min_stake_mk || '12000'} MK，按总权重=自质押+委托排序），全网委托总额 ${vals.total_delegated_mk || '0'} MK，` +
       `区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。` +
       `集变更延迟 ${vals.valset_delay_blocks || 10} 块生效，解绑期 ${vals.unbonding_blocks || 302400} 块。` +
       (vals.slashing ? `双签罚没质押 ${(vals.slashing.double_sign_bps||500)/100}%，累计罚没 ${esc(vals.total_slashed_mk || '0')} MK；离线窗口 ${vals.slashing.downtime_window_blocks} 块错过 >${(vals.slashing.downtime_miss_threshold_bps||5000)/100}% 监禁 ${vals.slashing.jail_blocks} 块。` : '') +

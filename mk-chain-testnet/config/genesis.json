@@ -9,7 +9,7 @@
   },
   "initial_reward_mk": 5,
   "max_supply": "none",
-  "max_validators": 105,
+  "max_validators": 14,
   "premine_mk": {
     "airdrop": 2500000,
     "liquidity": 2500000,

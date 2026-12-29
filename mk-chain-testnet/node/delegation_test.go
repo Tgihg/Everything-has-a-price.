@@ -171,10 +171,10 @@ func TestCandidateSortByTotalWeight(t *testing.T) {
 	g, _, _ := testGenesis(t, 4)
 	s := GenesisState(g)
 	// 两个候选：A 自质押 12000+委托 5000=17000，B 自质押 16000 无委托
-	// 105 上限场景太重，这里直接验 CandidateSet 权重字段与排序逻辑的输入：
-	// 构造 106 个候选，自质押相同，其中一个靠委托挤进前 105
+	// 直接验 CandidateSet 权重字段与排序逻辑：
+	// 构造 MaxValidators+1 个候选，自质押相同，其中一个靠委托挤进前 14
 	var boosted string
-	for i := 0; i < 106; i++ {
+	for i := 0; i < types.MaxValidators+1; i++ {
 		k, _ := GenerateKey("cand")
 		s.Stakes[k.Address] = &StakeInfo{AmountUMK: types.ValidatorMinStakeUMK, PubKeyHex: k.PubKeyHex, MLDSAPubHex: k.MLDSAPubHex, Name: k.Name, CommissionBps: 1000}
 		if i == 0 {
@@ -199,7 +199,7 @@ func TestCandidateSortByTotalWeight(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("validator boosted by delegation should be in top 105 by total weight")
+		t.Error("validator boosted by delegation should be in top 14 by total weight")
 	}
 }
 

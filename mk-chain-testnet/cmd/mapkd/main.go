@@ -107,7 +107,7 @@ func cmdInitTestnet(args []string) error {
 	fs := flag.NewFlagSet("init-testnet", flag.ExitOnError)
 	out := fs.String("out", "testnet-data", "输出目录")
 	chainID := fs.String("chain-id", types.ChainID, "链ID（测试网 mapk-testnet-1 / 主网 mapk-mainnet-1）")
-	nVal := fs.Int("validators", 4, "验证者数量（1..105）")
+	nVal := fs.Int("validators", 4, "验证者数量（1..14）")
 	unbonding := fs.Int64("unbonding-blocks", 0, "退出解绑期块数（0=默认7天=302400块；测试可用小值）")
 	valsetDelay := fs.Int64("valset-delay-blocks", 0, "验证者集变更延迟生效块数（0=默认10块）")
 	slashBps := fs.Int64("slash-double-sign-bps", 0, "双签罚没比例基点（0=默认500=5%）")

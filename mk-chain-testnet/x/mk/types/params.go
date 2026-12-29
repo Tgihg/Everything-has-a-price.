@@ -19,7 +19,7 @@ const (
 	// 无总量上限：只要出块就发放
 
 	ValidatorMinStakeUMK = 12_000_000_000 // 12,000 MK
-	MaxValidators        = 105
+	MaxValidators        = 14
 
 	PremineTeamUMK      = 5_000_000_000_000 // 500 万 MK
 	PremineAirdropUMK   = 2_500_000_000_000 // 250 万 MK
