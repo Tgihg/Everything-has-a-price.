@@ -160,7 +160,7 @@
   <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
+  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网已上线但处于实验性运行，当前 4 个验证者同机部署，主机故障会导致全网暂停，可能停机重启；未经第三方审计，无稳定公开 RPC。验证者上限 14、当前实际 4，4 人需 3 票名义容忍 1 个离线，但同机容错不成立。<b>不要存放大额资产</b>。
     私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
     但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
   <div class="err" id="err"></div>
@@ -250,7 +250,7 @@
     <input id="toAddr" placeholder="mapk1…" autocomplete="off">
     <label>金额（MK，最多 6 位小数）</label>
     <input id="amount" inputmode="decimal" placeholder="例如 1.5">
-    <label>手续费（MK，最低 0.01；90% 给出块验证者，10% 销毁）</label>
+    <label id="feeLabel">手续费（MK，按网络基础费自动填）</label>
     <input id="fee" inputmode="decimal" value="0.01">
     <div class="row" style="margin-top:12px">
       <button id="sendBtn">本地签名并发送</button>
@@ -294,7 +294,7 @@
     <div class="hint" id="delEstimate">连接节点后显示预估年化（粗算，不保证收益）。</div>
     <label>委托 / 取消委托金额（MK）</label>
     <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
-    <label>手续费（MK，已自动填最低 0.01）</label>
+    <label id="delFeeLabel">手续费（MK，按网络基础费自动填）</label>
     <input id="delFee" inputmode="decimal" value="0.01">
     <div class="row" style="margin-top:12px;flex-wrap:wrap">
       <button id="delegateBtn">委托</button>
@@ -470,6 +470,18 @@ async function pollChain() {
     const ns = document.getElementById('netStatus');
     if (ns) ns.textContent = '网络状态：已连接 · 链 ' + (st.chain_id || '-') + ' · 高度 ' + st.height +
       ' · 验证者 ' + st.validators + ' 个 · 节点 ' + apiBase;
+    // 浮动基础费：按节点 required_min_fee_umk 自动填手续费（+12.5% 缓冲，
+    // 防下一块基础费上涨导致交易失效；超出部分为小费）。用户手动改过则不覆盖。
+    const req = st.required_min_fee_umk || st.min_fee_umk || 10000;
+    window.__requiredMinFeeUMK = req;
+    const autoFee = ((req + Math.floor(req / 8) + 1) / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+    for (const id of ['fee', 'delFee']) {
+      const el = document.getElementById(id);
+      if (el && !el.dataset.userEdited) el.value = autoFee;
+    }
+    const feeTxt = '手续费（MK，当前最低 ' + (req / 1e6) + '，已自动填含缓冲价）';
+    const fl = document.getElementById('feeLabel'); if (fl) fl.textContent = feeTxt;
+    const dl = document.getElementById('delFeeLabel'); if (dl) dl.textContent = feeTxt;
   } catch (_) { setChainPill(false);
     const ns = document.getElementById('netStatus');
     if (ns) ns.textContent = '网络状态：节点暂时离线（守护会自动重启），稍等一两分钟刷新即可。';
@@ -479,6 +491,10 @@ document.getElementById('toggleQr').addEventListener('click', () => {
   const b = document.getElementById('qrBox');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
 });
+for (const id of ['fee', 'delFee']) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', () => { el.dataset.userEdited = '1'; });
+}
 setInterval(pollChain, 10000);
 </script>
 <script id="ml-dsa44">
@@ -881,7 +897,7 @@ $('sendBtn').addEventListener('click', async () => {
     feeUMK = parseMK($('fee').value);
   } catch (e) { showErr(e.message); return; }
   if (amountUMK <= 0) { showErr('金额必须大于 0'); return; }
-  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  if (feeUMK < (window.__requiredMinFeeUMK || 10000)) { showErr('手续费低于当前网络最低 ' + ((window.__requiredMinFeeUMK || 10000) / 1e6) + ' MK'); return; }
   const btn = $('sendBtn');
   btn.disabled = true;
   try {
@@ -1110,7 +1126,7 @@ async function delAction(kind) {
     if (kind === 'delegate' || kind === 'undelegate' || kind === 'redelegate')
       amountUMK = parseMK(document.getElementById('delAmount').value);
   } catch (e) { showErr(e.message); return; }
-  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  if (feeUMK < (window.__requiredMinFeeUMK || 10000)) { showErr('手续费低于当前网络最低 ' + ((window.__requiredMinFeeUMK || 10000) / 1e6) + ' MK'); return; }
   if (kind === 'delegate' && amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
   if (kind === 'undelegate' && amountUMK <= 0) { showErr('取消委托金额必须大于 0'); return; }
   const dstValidator = document.getElementById('redelValidator').value;

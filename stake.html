@@ -160,7 +160,7 @@
   <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
+  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网已上线但处于实验性运行，当前 4 个验证者同机部署，主机故障会导致全网暂停，可能停机重启；未经第三方审计，无稳定公开 RPC。验证者上限 14、当前实际 4，4 人需 3 票名义容忍 1 个离线，但同机容错不成立。<b>不要存放大额资产</b>。
     私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
     但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
   <div class="err" id="err"></div>
@@ -256,7 +256,7 @@
     <input id="stakeAmount" inputmode="decimal" placeholder="例如 12000">
     <label>验证者名字（可选）</label>
     <input id="stakeName" placeholder="例如 val5" autocomplete="off">
-    <label>手续费（MK，已自动填最低 0.01）</label>
+    <label>手续费（MK，按网络基础费自动填）</label>
     <input id="stakeFee" inputmode="decimal" value="0.01">
     <div class="row" style="margin-top:12px">
       <button id="stakeBtn">质押</button>
@@ -277,7 +277,7 @@
     <div class="hint" id="delEstimate">连接节点后显示预估年化（粗算，不保证收益）。</div>
     <label>委托 / 取消委托金额（MK）</label>
     <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
-    <label>手续费（MK，已自动填最低 0.01）</label>
+    <label>手续费（MK，按网络基础费自动填）</label>
     <input id="delFee" inputmode="decimal" value="0.01">
     <div class="row" style="margin-top:12px;flex-wrap:wrap">
       <button id="delegateBtn">委托</button>
@@ -452,12 +452,24 @@ async function pollChain() {
     if (!r.ok) throw new Error(r.status);
     const st = await r.json();
     setChainPill(true, (st.chain_id || 'mapk-mainnet-1') + ' · 高度 ' + st.height + ' · 验证者 ' + st.validators);
+    // 浮动基础费自动填（+12.5% 缓冲，用户手动改过不覆盖）
+    const req = st.required_min_fee_umk || st.min_fee_umk || 10000;
+    window.__requiredMinFeeUMK = req;
+    const autoFee = ((req + Math.floor(req / 8) + 1) / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+    for (const id of ['stakeFee', 'delFee']) {
+      const el = document.getElementById(id);
+      if (el && !el.dataset.userEdited) el.value = autoFee;
+    }
   } catch (_) { setChainPill(false); }
 }
 document.getElementById('toggleQr').addEventListener('click', () => {
   const b = document.getElementById('qrBox');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
 });
+for (const id of ['stakeFee', 'delFee']) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', () => { el.dataset.userEdited = '1'; });
+}
 setInterval(pollChain, 10000);
 </script>
 <script id="ml-dsa44">
