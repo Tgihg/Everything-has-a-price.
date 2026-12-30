@@ -115,6 +115,42 @@
     line-height:1.8; }
   a { color:var(--blue-d); font-weight:600; text-decoration:none; }
   #detail { display:none; }
+
+  /* 地址组件防溢出 + 小屏适配 (2026-12-30) */
+  .addr-chip { max-width:100%; min-width:0; }
+  .addr-chip .avatar { flex:none; }
+  .addr-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .badge { flex:none; }
+  .wallet-head { display:flex; align-items:center; gap:14px; min-width:0; }
+  .wallet-head .grow { flex:1; min-width:0; }
+  .addr-name-row { display:flex; align-items:center; gap:8px; min-width:0; margin-bottom:6px; }
+  .addr-name { font-size:17px; font-weight:800; min-width:0; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .mini-btn { background:var(--sky); color:var(--blue-d); border:1.5px solid var(--line);
+    box-shadow:none; padding:3px 12px; font-size:12.5px; flex:none; }
+  .quick-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:14px; }
+  .quick-tile { display:flex; flex-direction:column; align-items:center; gap:5px;
+    background:linear-gradient(160deg,#f2faff,#e8f6ff); border:1.5px solid var(--line);
+    border-radius:16px; padding:13px 4px 11px; color:var(--ink); font-size:13px;
+    font-weight:700; cursor:pointer; box-shadow:none; }
+  .quick-tile .ic { font-size:21px; line-height:1; }
+  .quick-tile:active { transform:scale(.96); }
+  .list-item { display:flex; align-items:center; gap:10px; padding:10px 2px;
+    border-bottom:1px solid #eaf5fd; min-width:0; }
+  .list-item:last-child { border-bottom:none; }
+  .list-item .grow { flex:1; min-width:0; }
+  .list-item .name { font-weight:700; font-size:14.5px; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .list-item .sub { font-size:12px; color:var(--muted); margin-top:2px; line-height:1.55;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (max-width:480px) {
+    .card { padding:15px 14px; border-radius:18px; }
+    .stat-grid { grid-template-columns:1fr 1fr; }
+    .stat .v { font-size:17px; }
+    button { padding:10px 14px; font-size:14px; }
+    .quick-grid { grid-template-columns:repeat(4,1fr); gap:8px; }
+    header h1 { font-size:23px; }
+  }
 </style>
 </head>
 <body>
@@ -187,7 +223,7 @@
 'use strict';
 const MKUI = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const shortAddr = (a, head=10, tail=6) => !a ? '-' : (a.length > head+tail+1 ? a.slice(0,head)+'…'+a.slice(-tail) : a);
+  const shortAddr = (a, head=8, tail=6) => !a ? '-' : (a.length > head+tail+4 ? a.slice(0,head)+'****'+a.slice(-tail) : a);
   function hash32(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619);} return h>>>0; }
   // Deterministic gradient identicon: 5x5 mirrored cells + halo ring, hues from address
   function avatarSVG(addr, size=44){
@@ -215,7 +251,7 @@ const MKUI = (() => {
     if(!addr) return '-';
     const size = opts.size || 30;
     return `<span class="addr-chip" title="${esc(addr)}">${avatarSVG(addr,size)}`+
-      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||10, opts.tail||6))}</span>`+
+      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||8, opts.tail||6))}</span>`+
       `<button type="button" class="copy-btn" data-copy="${esc(addr)}" aria-label="复制地址">⧉</button></span>`;
   }
   // ---- QR encoder: byte mode, ECC level M, versions 1..6 ----
@@ -360,7 +396,7 @@ async function refresh() {
     $('blockRows').innerHTML = blocks.blocks.length ? blocks.blocks.map(b => `
       <tr class="block-row" data-height="${b.height}">
         <td><b>${b.height}</b></td>
-        <td>${b.proposer_name ? '<b>'+esc(b.proposer_name)+'</b><br>' : ''}${MKUI.addrChip(b.proposer,{size:22,head:8,tail:5})}</td>
+        <td>${b.proposer_name ? '<b>'+esc(b.proposer_name)+'</b><br>' : ''}${MKUI.addrChip(b.proposer,{size:22,head:8, tail:6})}</td>
         <td>${esc(b.reward_mk)} MK</td>
         <td>${b.tx_count}</td>
         <td>${b.vote_count}</td>
@@ -377,7 +413,7 @@ async function refresh() {
       '<div class="grow"><div class="name">' + esc(v.name || '未命名验证者') +
       ' <span class="badge ' + esc(v.status || 'none') + '">' + (statusTxt[v.status] || esc(v.status || '')) + '</span>' +
       (v.tombstoned ? ' <span class="badge jailed">已除名</span>' : '') + '</div>' +
-      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:10, tail:6}) + '</div>' +
+      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:8, tail:6}) + '</div>' +
       '<div class="sub">总权重 ' + esc(v.total_weight_mk || v.stake_mk) + ' MK · 自质押 ' + esc(v.stake_mk) +
       ' · 委托 ' + esc(v.delegated_total_mk || '0') + ' MK（' + (v.delegator_count||0) + ' 人）· 佣金 ' +
       ((v.commission_bps ?? 1000)/100) + '% · 余额 ' + esc(v.balance_mk) + ' MK' +
@@ -416,7 +452,7 @@ async function showBlock(height) {
         <b>高度</b>${b.height}（轮次 ${b.round}）<br>
         <b>哈希</b><span class="mono">${esc(b.hash)}</span><br>
         <b>父哈希</b><span class="mono">${esc(b.prev_hash)}</span><br>
-        <b>提议者</b>${esc(b.proposer_name || '')} ${MKUI.addrChip(b.proposer,{size:24,head:10,tail:6})}<br>
+        <b>提议者</b>${esc(b.proposer_name || '')} ${MKUI.addrChip(b.proposer,{size:24,head:8, tail:6})}<br>
         <b>奖励</b>${esc(b.reward_mk)} MK　<b style="min-width:0">投票</b>${d.vote_count} 票<br>
         <b>时间</b>${new Date(b.timestamp_unix*1000).toLocaleString()}
       </div>
@@ -442,7 +478,7 @@ $('doSearch').addEventListener('click', async () => {
     const a = await api('/account?address=' + encodeURIComponent(q));
     $('searchResult').innerHTML =
       '<div class="row" style="gap:12px;margin:6px 0 12px">' + MKUI.avatarSVG(a.address, 48) +
-      '<div>' + MKUI.addrChip(a.address, {size:30, head:12, tail:8}) +
+      '<div>' + MKUI.addrChip(a.address, {size:30, head:8, tail:6}) +
       ' <span class="badge ' + esc(a.validator_status || 'none') + '">' +
       ({none:'未质押',staking:'质押未达门槛',candidate:'候选验证者',active:'活跃验证者',unbonding:'解绑中',jailed:'监禁中'}[a.validator_status] || esc(a.validator_status || '')) + '</span></div></div>' +
       '<div class="stat-grid">' +

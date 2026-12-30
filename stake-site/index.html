@@ -115,6 +115,42 @@
     line-height:1.8; }
   a { color:var(--blue-d); font-weight:600; text-decoration:none; }
   #walletCard, #sendCard { display:none; }
+
+  /* 地址组件防溢出 + 小屏适配 (2026-12-30) */
+  .addr-chip { max-width:100%; min-width:0; }
+  .addr-chip .avatar { flex:none; }
+  .addr-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .badge { flex:none; }
+  .wallet-head { display:flex; align-items:center; gap:14px; min-width:0; }
+  .wallet-head .grow { flex:1; min-width:0; }
+  .addr-name-row { display:flex; align-items:center; gap:8px; min-width:0; margin-bottom:6px; }
+  .addr-name { font-size:17px; font-weight:800; min-width:0; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .mini-btn { background:var(--sky); color:var(--blue-d); border:1.5px solid var(--line);
+    box-shadow:none; padding:3px 12px; font-size:12.5px; flex:none; }
+  .quick-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:14px; }
+  .quick-tile { display:flex; flex-direction:column; align-items:center; gap:5px;
+    background:linear-gradient(160deg,#f2faff,#e8f6ff); border:1.5px solid var(--line);
+    border-radius:16px; padding:13px 4px 11px; color:var(--ink); font-size:13px;
+    font-weight:700; cursor:pointer; box-shadow:none; }
+  .quick-tile .ic { font-size:21px; line-height:1; }
+  .quick-tile:active { transform:scale(.96); }
+  .list-item { display:flex; align-items:center; gap:10px; padding:10px 2px;
+    border-bottom:1px solid #eaf5fd; min-width:0; }
+  .list-item:last-child { border-bottom:none; }
+  .list-item .grow { flex:1; min-width:0; }
+  .list-item .name { font-weight:700; font-size:14.5px; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .list-item .sub { font-size:12px; color:var(--muted); margin-top:2px; line-height:1.55;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (max-width:480px) {
+    .card { padding:15px 14px; border-radius:18px; }
+    .stat-grid { grid-template-columns:1fr 1fr; }
+    .stat .v { font-size:17px; }
+    button { padding:10px 14px; font-size:14px; }
+    .quick-grid { grid-template-columns:repeat(4,1fr); gap:8px; }
+    header h1 { font-size:23px; }
+  }
 </style>
 </head>
 <body>

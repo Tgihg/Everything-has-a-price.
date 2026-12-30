@@ -115,6 +115,42 @@
     line-height:1.8; }
   a { color:var(--blue-d); font-weight:600; text-decoration:none; }
   #walletCard, #sendCard { display:none; }
+
+  /* 地址组件防溢出 + 小屏适配 (2026-12-30) */
+  .addr-chip { max-width:100%; min-width:0; }
+  .addr-chip .avatar { flex:none; }
+  .addr-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .badge { flex:none; }
+  .wallet-head { display:flex; align-items:center; gap:14px; min-width:0; }
+  .wallet-head .grow { flex:1; min-width:0; }
+  .addr-name-row { display:flex; align-items:center; gap:8px; min-width:0; margin-bottom:6px; }
+  .addr-name { font-size:17px; font-weight:800; min-width:0; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .mini-btn { background:var(--sky); color:var(--blue-d); border:1.5px solid var(--line);
+    box-shadow:none; padding:3px 12px; font-size:12.5px; flex:none; }
+  .quick-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:14px; }
+  .quick-tile { display:flex; flex-direction:column; align-items:center; gap:5px;
+    background:linear-gradient(160deg,#f2faff,#e8f6ff); border:1.5px solid var(--line);
+    border-radius:16px; padding:13px 4px 11px; color:var(--ink); font-size:13px;
+    font-weight:700; cursor:pointer; box-shadow:none; }
+  .quick-tile .ic { font-size:21px; line-height:1; }
+  .quick-tile:active { transform:scale(.96); }
+  .list-item { display:flex; align-items:center; gap:10px; padding:10px 2px;
+    border-bottom:1px solid #eaf5fd; min-width:0; }
+  .list-item:last-child { border-bottom:none; }
+  .list-item .grow { flex:1; min-width:0; }
+  .list-item .name { font-weight:700; font-size:14.5px; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .list-item .sub { font-size:12px; color:var(--muted); margin-top:2px; line-height:1.55;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (max-width:480px) {
+    .card { padding:15px 14px; border-radius:18px; }
+    .stat-grid { grid-template-columns:1fr 1fr; }
+    .stat .v { font-size:17px; }
+    button { padding:10px 14px; font-size:14px; }
+    .quick-grid { grid-template-columns:repeat(4,1fr); gap:8px; }
+    header h1 { font-size:23px; }
+  }
 </style>
 </head>
 <body>
@@ -136,6 +172,7 @@
       <input id="api" inputmode="url" placeholder="https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev">
       <button id="saveApi">连接</button>
     </div>
+    <div class="hint" id="netStatus">网络状态：检测中…</div>
     <div class="hint">默认连主网公开节点。节点短暂离线时页面会提示，稍等守护重启后点「刷新余额」即可；签名始终在本地完成，私钥不出本机。</div>
   </section>
 
@@ -154,13 +191,22 @@
 
   <section class="card" id="walletCard">
     <h2>我的钱包</h2>
-    <div class="row" style="gap:14px">
+    <div class="wallet-head">
       <span id="walletAvatar"></span>
-      <div style="flex:1;min-width:0">
+      <div class="grow">
+        <div class="addr-name-row">
+          <span class="addr-name" id="addrName">我的钱包</span>
+          <button type="button" class="mini-btn" id="editNameBtn">✎ 命名</button>
+          <span class="badge none" id="valBadge">未质押</span>
+        </div>
         <div id="addressChip"></div>
-        <div class="mono" id="address" style="color:var(--muted);margin-top:6px">-</div>
       </div>
-      <span class="badge none" id="valBadge">未质押</span>
+    </div>
+    <div class="quick-grid">
+      <button type="button" class="quick-tile" id="qSend"><span class="ic">💸</span>转账</button>
+      <button type="button" class="quick-tile" id="qReceive"><span class="ic">📥</span>收款</button>
+      <button type="button" class="quick-tile" id="qDelegate"><span class="ic">🏦</span>委托</button>
+      <a class="quick-tile" href="https://mapk.love/stake.html?v=20261230c"><span class="ic">⛏️</span>质押中心</a>
     </div>
     <div class="row" style="margin-top:12px">
       <button id="copyAddr" class="ghost">复制地址</button>
@@ -214,9 +260,28 @@
     <div id="txResult" class="hint" style="font-size:13px"></div>
   </section>
 
-  
+  <section class="card" id="bookCard" style="display:none">
+    <h2>地址簿</h2>
+    <div id="bookList"></div>
+    <label>常用地址名称</label>
+    <input id="bookName" placeholder="例如：朋友小明" maxlength="20">
+    <label>地址</label>
+    <input id="bookAddr" placeholder="mapk1…" autocomplete="off">
+    <div class="row" style="margin-top:12px">
+      <button id="bookAddBtn" class="ghost">保存到地址簿</button>
+    </div>
+    <div class="hint">地址簿只存在本机浏览器。点「填入转账」自动填到收款地址。</div>
+  </section>
 
-  
+  <section class="card" id="txCard" style="display:none">
+    <h2>交易记录</h2>
+    <div id="txList"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="txRefreshBtn" class="ghost">刷新交易状态</button>
+    </div>
+    <div class="hint">记录本机发出的交易（节点暂无按地址查历史接口），状态按交易 ID 向节点查询。完整链上记录可在区块浏览器查。</div>
+  </section>
+
 <section class="card" id="delegateCard">
     <h2>委托质押（散户也能赚）</h2>
     <div class="hint">不用自己跑节点：把 MK 委托给验证者（最低 1 MK），分享其出块收益。
@@ -246,7 +311,7 @@
     </div>
     <div class="hint" id="delInfo"></div>
     <div id="delResult" class="hint" style="font-size:13px"></div>
-        <div class="hint" style="margin-top:12px">想自己跑节点成为验证者？前往 <a href="https://mapk.love/stake.html?v=20261230b">MK 质押中心</a>。</div>
+        <div class="hint" style="margin-top:12px">想自己跑节点成为验证者？前往 <a href="https://mapk.love/stake.html?v=20261230c">MK 质押中心</a>。</div>
   </section>
 </main>
 <footer>
@@ -402,7 +467,13 @@ async function pollChain() {
     if (!r.ok) throw new Error(r.status);
     const st = await r.json();
     setChainPill(true, (st.chain_id || 'mapk-mainnet-1') + ' · 高度 ' + st.height + ' · 验证者 ' + st.validators);
-  } catch (_) { setChainPill(false); }
+    const ns = document.getElementById('netStatus');
+    if (ns) ns.textContent = '网络状态：已连接 · 链 ' + (st.chain_id || '-') + ' · 高度 ' + st.height +
+      ' · 验证者 ' + st.validators + ' 个 · 节点 ' + apiBase;
+  } catch (_) { setChainPill(false);
+    const ns = document.getElementById('netStatus');
+    if (ns) ns.textContent = '网络状态：节点暂时离线（守护会自动重启），稍等一两分钟刷新即可。';
+  }
 }
 document.getElementById('toggleQr').addEventListener('click', () => {
   const b = document.getElementById('qrBox');
@@ -721,12 +792,15 @@ async function refreshBalance() {
 
 function setWallet(newKp, note) {
   kp = newKp;
-  $('address').textContent = MKUI.shortAddr(kp.address); $('address').title = kp.address;
+  renderAddrName();
   $('walletAvatar').innerHTML = MKUI.avatarSVG(kp.address, 56);
   $('addressChip').innerHTML = MKUI.addrChip(kp.address, {size:34, head:8, tail:6});
   $('qrImg').innerHTML = MKUI.qrSVG(kp.address, 176);
   $('walletCard').style.display = 'block';
   $('sendCard').style.display = 'block';
+  $('bookCard').style.display = 'block';
+  $('txCard').style.display = 'block';
+  renderBook(); renderTxHistory();
   $('exportBox').style.display = 'none';
   $('savedHint').textContent =
     localStorage.getItem('mk_wallet_privkey') === kp.privkeyHex
@@ -784,6 +858,8 @@ $('forgetBtn').addEventListener('click', () => {
   kp = null;
   $('walletCard').style.display = 'none';
   $('sendCard').style.display = 'none';
+  $('bookCard').style.display = 'none';
+  $('txCard').style.display = 'none';
   showOk('已退出，私钥已从本机清除。');
 });
 $('refreshBal').addEventListener('click', refreshBalance);
@@ -820,6 +896,7 @@ $('sendBtn').addEventListener('click', async () => {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(tx),
     });
+    recordTx(resp.tx_id, '转账', $('amount').value + ' MK → ' + MKUI.shortAddr(to));
     $('txResult').innerHTML = '交易已提交，ID <span class="mono">' + resp.tx_id +
       '</span>，等待打包上链…';
     // 轮询确认（2 秒/块，最多等约 30 秒）
@@ -850,6 +927,7 @@ async function submitAndWait(tx, resultEl) {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(tx),
   });
+  recordTx(resp.tx_id, '质押/委托操作', '');
   resultEl.innerHTML = '交易已提交，ID <span class="mono">' + resp.tx_id + '</span>，等待上链…';
   for (let i = 0; i < 30; i++) {
     await new Promise(r => setTimeout(r, 1000));
@@ -868,6 +946,99 @@ async function submitAndWait(tx, resultEl) {
 }
 
 
+
+
+// ---- 地址自定义名称 / 地址簿 / 本机交易记录（localStorage） ----
+function addrNames() { try { return JSON.parse(localStorage.getItem('mk_addr_names') || '{}'); } catch (_) { return {}; } }
+function renderAddrName() {
+  if (!kp) return;
+  const n = addrNames()[kp.address];
+  $('addrName').textContent = n || '我的钱包';
+  $('editNameBtn').textContent = n ? '✎ 改名' : '✎ 命名';
+}
+$('editNameBtn').addEventListener('click', () => {
+  if (!kp) return;
+  const names = addrNames();
+  const cur = names[kp.address] || '';
+  const v = prompt('给这个地址起个名字（留空清除，最多 20 字）', cur);
+  if (v === null) return;
+  const name = v.trim().slice(0, 20);
+  if (name) names[kp.address] = name; else delete names[kp.address];
+  localStorage.setItem('mk_addr_names', JSON.stringify(names));
+  renderAddrName(); renderBook();
+  showOk(name ? '已命名为「' + MKUI.esc(name) + '」（只存本机）' : '已清除名称。');
+});
+function book() { try { return JSON.parse(localStorage.getItem('mk_address_book') || '[]'); } catch (_) { return []; } }
+function renderBook() {
+  const el = $('bookList'); if (!el) return;
+  const list = book();
+  el.innerHTML = list.length ? list.map((b, i) =>
+    '<div class="list-item">' + MKUI.avatarSVG(b.address, 36) +
+    '<div class="grow"><div class="name">' + MKUI.esc(b.name) + '</div>' +
+    '<div class="sub mono">' + MKUI.esc(MKUI.shortAddr(b.address)) + '</div></div>' +
+    '<button type="button" class="mini-btn" data-book-use="' + i + '">填入转账</button>' +
+    '<button type="button" class="mini-btn" data-book-del="' + i + '">删除</button></div>').join('')
+    : '<div class="hint">还没有常用地址，在下面添加。</div>';
+  el.querySelectorAll('[data-book-use]').forEach(btn => btn.addEventListener('click', () => {
+    const b = book()[Number(btn.dataset.bookUse)]; if (!b) return;
+    $('toAddr').value = b.address;
+    $('sendCard').scrollIntoView({behavior:'smooth'});
+    showOk('已填入收款地址：' + MKUI.esc(b.name));
+  }));
+  el.querySelectorAll('[data-book-del]').forEach(btn => btn.addEventListener('click', () => {
+    const list2 = book(); list2.splice(Number(btn.dataset.bookDel), 1);
+    localStorage.setItem('mk_address_book', JSON.stringify(list2)); renderBook();
+  }));
+}
+$('bookAddBtn').addEventListener('click', () => {
+  const name = $('bookName').value.trim().slice(0, 20);
+  const address = $('bookAddr').value.trim();
+  if (!name) { showErr('先填名称'); return; }
+  if (!/^mapk1[0-9a-f]{40}$/.test(address)) { showErr('地址格式不对，应为 mapk1 + 40 位十六进制'); return; }
+  const list = book().filter(b => b.address !== address);
+  list.unshift({name, address});
+  localStorage.setItem('mk_address_book', JSON.stringify(list.slice(0, 50)));
+  $('bookName').value = ''; $('bookAddr').value = '';
+  renderBook(); showOk('已保存到地址簿：' + MKUI.esc(name));
+});
+function txHistory() { try { return JSON.parse(localStorage.getItem('mk_tx_history') || '[]'); } catch (_) { return []; } }
+function recordTx(id, kind, detail) {
+  const list = txHistory().filter(t => t.id !== id);
+  list.unshift({id, kind, detail: detail || '', time: Date.now(), height: null});
+  localStorage.setItem('mk_tx_history', JSON.stringify(list.slice(0, 50)));
+  renderTxHistory();
+}
+function renderTxHistory() {
+  const el = $('txList'); if (!el) return;
+  const list = txHistory();
+  el.innerHTML = list.length ? list.map(t =>
+    '<div class="list-item"><div class="grow"><div class="name">' + MKUI.esc(t.kind) +
+    (t.detail ? ' · ' + MKUI.esc(t.detail) : '') + '</div>' +
+    '<div class="sub mono">' + MKUI.esc(MKUI.shortAddr(t.id, 10, 8)) + ' · ' +
+    new Date(t.time).toLocaleString() + ' · ' +
+    (t.height ? '已上链 高度 ' + t.height : '待确认') + '</div></div>' +
+    '<button type="button" class="mini-btn" data-tx-copy="' + MKUI.esc(t.id) + '">复制ID</button></div>').join('')
+    : '<div class="hint">本机还没有发出过交易。</div>';
+  el.querySelectorAll('[data-tx-copy]').forEach(btn => btn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(btn.dataset.txCopy); showOk('交易 ID 已复制。');
+  }));
+}
+$('txRefreshBtn').addEventListener('click', async () => {
+  const list = txHistory();
+  for (const t of list) {
+    if (t.height) continue;
+    try { const st = await api('/tx?id=' + t.id); if (st.status === 'confirmed') t.height = st.height; } catch (_) {}
+  }
+  localStorage.setItem('mk_tx_history', JSON.stringify(list));
+  renderTxHistory(); showOk('交易状态已刷新。');
+});
+$('qSend').addEventListener('click', () => $('sendCard').scrollIntoView({behavior:'smooth'}));
+$('qReceive').addEventListener('click', () => {
+  $('qrBox').style.display = 'block';
+  $('qrBox').scrollIntoView({behavior:'smooth'});
+});
+$('qDelegate').addEventListener('click', () =>
+  document.getElementById('delegateCard').scrollIntoView({behavior:'smooth'}));
 
 // 打开页面时恢复本机保存的钱包
 (async () => {
