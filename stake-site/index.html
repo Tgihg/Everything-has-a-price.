@@ -225,6 +225,10 @@
       <button id="saveLocalBtn" class="ghost">保存到本机浏览器</button>
       <button id="forgetBtn" class="ghost">退出并清除</button>
     </div>
+    <div class="row" style="margin-top:8px">
+      <button id="downloadKeyBtn" class="danger">下载节点密钥 val5-key.json</button>
+    </div>
+    <div class="hint">跑验证者节点用：下载后上传到服务器 /root/mk/val5-key.json。文件含私钥，只放自己的服务器，不要发给任何人。</div>
     <div id="exportBox" style="display:none;margin-top:10px">
       <div class="warn" style="margin-bottom:8px">🔑 下面是你的私钥。抄下来离线保存，
         不要截图发给任何人，不要存到云盘/聊天记录。</div>
@@ -824,6 +828,29 @@ $('exportBtn').addEventListener('click', () => {
   if (!confirm('确定要显示私钥吗？周围没人偷看再点确定。')) return;
   $('exportKey').value = kp.privkeyHex;
   $('exportBox').style.display = 'block';
+});
+$('downloadKeyBtn').addEventListener('click', () => {
+  if (!kp) return;
+  if (!confirm('下载节点密钥文件 val5-key.json？文件含私钥，只能上传到你自己的服务器，不要发给任何人。')) return;
+  // KeyFile v2：privkey_hex = Ed25519 私钥 64B（种子32B+公钥32B），mldsa_seed_hex = ML-DSA 种子 32B
+  const keyFile = {
+    version: 2,
+    name: 'val5',
+    address: kp.address,
+    pubkey_hex: kp.pubkeyHex,
+    privkey_hex: MKCrypto.toHex(kp.seed.slice(0, 32)) + kp.pubkeyHex,
+    mldsa_pubkey_hex: kp.mldsaPubkeyHex,
+    mldsa_seed_hex: MKCrypto.toHex(kp.seed.slice(32, 64)),
+  };
+  const blob = new Blob([JSON.stringify(keyFile, null, 2) + '\n'], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'val5-key.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  showOk('节点密钥已下载为 val5-key.json，上传到服务器 /root/mk/ 后按说明换密钥。');
 });
 $('copyKey').addEventListener('click', async () => {
   await navigator.clipboard.writeText($('exportKey').value);
