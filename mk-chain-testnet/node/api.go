@@ -242,7 +242,13 @@ func (n *Node) handleStatus(w http.ResponseWriter, r *http.Request) {
 			"auto_compound_max_per_block":   n.state.AutoCompoundMaxPerBlock,
 		},
 		"block_time_seconds": types.BlockTimeSeconds,
-		"min_fee_umk":        types.MinFeeUMK,
+		"min_fee_umk":        types.MinFeeUMK, // 激活前最低费（兼容旧客户端）
+		// 浮动基础费：base_fee_umk 为下一块基础费（激活前为初始值预览），
+		// required_min_fee_umk 为下一块实际最低手续费，钱包/CLI 按此出价
+		"fee_upgrade_height":   types.FeeUpgradeHeight,
+		"base_fee_umk":         n.state.CurrentBaseFee(),
+		"base_fee_mk":          formatMK(n.state.CurrentBaseFee()),
+		"required_min_fee_umk": n.state.RequiredMinFee(n.state.Height + 1),
 		// 磁盘修剪状态：prune_keep_blocks=0 为归档节点；
 		// earliest_full_height 之前区块已剥离投票/签名，不能供完整同步
 		"prune_keep_blocks":    n.cfg.PruneKeepBlocks,

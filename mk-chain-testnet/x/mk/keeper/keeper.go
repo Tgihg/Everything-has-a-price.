@@ -69,3 +69,51 @@ func (vs *ValidatorSet) Proposer(height int64) (string, error) {
 	sort.Strings(addrs)
 	return addrs[height%int64(len(addrs))], nil
 }
+
+// SplitFeeDynamic 浮动基础费分账（激活高度后）：基础费部分全额销毁，
+// 超出部分为小费，归提块验证者。fee < baseFee 报错。
+func SplitFeeDynamic(feeUMK, baseFeeUMK int64) (tipUMK, burnUMK int64, err error) {
+	if baseFeeUMK < types.BaseFeeFloorUMK {
+		baseFeeUMK = types.BaseFeeFloorUMK
+	}
+	if feeUMK < baseFeeUMK {
+		return 0, 0, errors.New("fee below base fee")
+	}
+	return feeUMK - baseFeeUMK, baseFeeUMK, nil
+}
+
+// NextBaseFee 按本块交易数计算下一块基础费（EIP-1559 式整数运算，
+// 确定性、所有节点一致）：交易数高于目标则上调、低于目标则下调，
+// 调整量 = baseFee × |txCount-target| / target / 8（即偏离 100% 时
+// 调整 12.5%，偏离比例线性缩放）。上调至少 +1 umk（防小额卡死），
+// 结果不低于下限。prev <= 0（旧状态无此字段）时从初始值起算。
+func NextBaseFee(prevBaseFeeUMK int64, txCount int) int64 {
+	base := prevBaseFeeUMK
+	if base < types.BaseFeeFloorUMK {
+		base = types.BaseFeeFloorUMK
+	}
+	target := int64(types.FeeTargetTxsPerBlock)
+	count := int64(txCount)
+	if count == target {
+		return base
+	}
+	// delta = base * |count-target| / target / denom，用 big.Int 防溢出
+	diff := count - target
+	if diff < 0 {
+		diff = -diff
+	}
+	delta := new(big.Int).Mul(big.NewInt(base), big.NewInt(diff))
+	delta.Quo(delta, big.NewInt(target*types.BaseFeeChangeDenom))
+	d := delta.Int64()
+	if count > target {
+		if d < 1 {
+			d = 1
+		}
+		return base + d
+	}
+	next := base - d
+	if next < types.BaseFeeFloorUMK {
+		next = types.BaseFeeFloorUMK
+	}
+	return next
+}

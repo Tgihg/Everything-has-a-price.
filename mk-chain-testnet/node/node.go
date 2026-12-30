@@ -1450,6 +1450,11 @@ func (n *Node) addToMempool(tx *Tx) error {
 			return errors.New("evidence pubkeys do not match validator stake entry")
 		}
 	}
+	// 手续费下限（下一块）：激活前 0.01 MK，激活后浮动基础费；
+	// 证据交易免手续费。低于下限不入 mempool，避免 nonce 被卡死。
+	if minFee := n.state.RequiredMinFee(n.state.Height + 1); tx.FeeUMK < minFee && !(tx.Kind() == TxEvidence && tx.FeeUMK == 0) {
+		return fmt.Errorf("fee %d umk below required minimum %d umk for height %d", tx.FeeUMK, minFee, n.state.Height+1)
+	}
 	n.mempool[tx.ID()] = tx
 	return nil
 }

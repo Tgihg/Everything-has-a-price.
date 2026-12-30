@@ -843,12 +843,10 @@ func (tx *Tx) VerifyBasic() error {
 	default:
 		return fmt.Errorf("unknown tx type %q", tx.Type)
 	}
-	if tx.Kind() == TxEvidence {
-		if tx.FeeUMK < 0 {
-			return errors.New("bad fee")
-		}
-	} else if tx.FeeUMK < types.MinFeeUMK {
-		return errors.New("fee below minimum 0.01 MK")
+	// 手续费下限依赖高度与状态（激活前 0.01 MK、激活后浮动基础费），
+	// 在 State.CheckTxAgainst 中校验；此处只拒负数。证据交易可为 0。
+	if tx.FeeUMK < 0 {
+		return errors.New("bad fee")
 	}
 	if tx.Nonce < 0 {
 		return errors.New("bad nonce")

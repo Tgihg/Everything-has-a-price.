@@ -326,7 +326,7 @@ func cmdSend(args []string) error {
 	keyPath := fs.String("key", "", "发送方密钥文件")
 	to := fs.String("to", "", "收款地址")
 	amountMK := fs.String("amount-mk", "", "转账金额（MK）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *to == "" || *amountMK == "" {
@@ -340,7 +340,7 @@ func cmdSend(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -410,6 +410,32 @@ func fetchChainID(nodeURL string) (string, error) {
 	return st.ChainID, nil
 }
 
+// resolveFeeUMK 解析手续费：显式 --fee-mk 优先；为空时查节点 /status 的
+// required_min_fee_umk（激活前 0.01 MK、激活后浮动基础费），并加 12.5%
+// 缓冲（基础费每块最多涨 12.5%，缓冲部分激活后为小费归提块者），
+// 避免交易因下一块基础费上涨而失效卡住 nonce。旧节点无此字段时
+// 回退 min_fee_umk，再无则 0.1 MK。
+func resolveFeeUMK(nodeURL, feeMK string) (int64, error) {
+	if feeMK != "" {
+		return parseMK(feeMK)
+	}
+	var st struct {
+		RequiredMinFeeUMK int64 `json:"required_min_fee_umk"`
+		MinFeeUMK         int64 `json:"min_fee_umk"`
+	}
+	if err := getJSON(nodeURL+"/status", &st); err != nil {
+		return 0, fmt.Errorf("query node fee: %w", err)
+	}
+	required := st.RequiredMinFeeUMK
+	if required <= 0 {
+		required = st.MinFeeUMK
+	}
+	if required <= 0 {
+		required = types.BaseFeeFloorUMK
+	}
+	return required + required/types.BaseFeeChangeDenom + 1, nil
+}
+
 func signForNode(nodeURL string, key *node.KeyFile, tx *node.Tx) (*node.Tx, error) {
 	chainID, err := fetchChainID(nodeURL)
 	if err != nil {
@@ -423,7 +449,7 @@ func cmdStake(args []string) error {
 	keyPath := fs.String("key", "", "质押账户密钥文件")
 	amountMK := fs.String("amount-mk", "", "质押金额（MK，成为验证者需累计 >= 12000）")
 	name := fs.String("name", "", "验证者名字（可选）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *amountMK == "" {
@@ -437,7 +463,7 @@ func cmdStake(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -462,7 +488,7 @@ func cmdStake(args []string) error {
 func cmdUnstake(args []string) error {
 	fs := flag.NewFlagSet("unstake", flag.ExitOnError)
 	keyPath := fs.String("key", "", "验证者密钥文件")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" {
@@ -472,7 +498,7 @@ func cmdUnstake(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -495,7 +521,7 @@ func cmdDelegate(args []string) error {
 	keyPath := fs.String("key", "", "委托人密钥文件")
 	validator := fs.String("validator", "", "验证者地址")
 	amountMK := fs.String("amount-mk", "", "委托金额（MK，最低 1）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *validator == "" || *amountMK == "" {
@@ -509,7 +535,7 @@ func cmdDelegate(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -532,7 +558,7 @@ func cmdUndelegate(args []string) error {
 	keyPath := fs.String("key", "", "委托人密钥文件")
 	validator := fs.String("validator", "", "验证者地址")
 	amountMK := fs.String("amount-mk", "", "取消委托金额（MK）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *validator == "" || *amountMK == "" {
@@ -546,7 +572,7 @@ func cmdUndelegate(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -570,7 +596,7 @@ func cmdRedelegate(args []string) error {
 	fromValidator := fs.String("from-validator", "", "源验证者地址（当前委托所在）")
 	toValidator := fs.String("to-validator", "", "目标验证者地址")
 	amountMK := fs.String("amount-mk", "", "转委托金额（MK，最低 1，全额转走可例外）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *fromValidator == "" || *toValidator == "" || *amountMK == "" {
@@ -584,7 +610,7 @@ func cmdRedelegate(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -608,7 +634,7 @@ func cmdAutoCompound(args []string) error {
 	validator := fs.String("validator", "", "验证者地址（委托所在）")
 	enable := fs.Bool("enable", false, "开启自动复投")
 	disable := fs.Bool("disable", false, "关闭自动复投")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *validator == "" || *enable == *disable {
@@ -618,7 +644,7 @@ func cmdAutoCompound(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -640,7 +666,7 @@ func cmdClaim(args []string) error {
 	fs := flag.NewFlagSet("claim", flag.ExitOnError)
 	keyPath := fs.String("key", "", "领取人密钥文件")
 	validator := fs.String("validator", "", "只领取该验证者处的收益（空=全部）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" {
@@ -650,7 +676,7 @@ func cmdClaim(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -671,7 +697,7 @@ func cmdSetCommission(args []string) error {
 	fs := flag.NewFlagSet("set-commission", flag.ExitOnError)
 	keyPath := fs.String("key", "", "验证者密钥文件")
 	commissionPct := fs.String("commission-pct", "", "新佣金百分比（0-50，如 10 或 12.5）")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" || *commissionPct == "" {
@@ -690,7 +716,7 @@ func cmdSetCommission(args []string) error {
 	if commissionBps < 0 || commissionBps > 5000 {
 		return fmt.Errorf("commission must be 0..50%%")
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}
@@ -711,7 +737,7 @@ func cmdSetCommission(args []string) error {
 func cmdUnjail(args []string) error {
 	fs := flag.NewFlagSet("unjail", flag.ExitOnError)
 	keyPath := fs.String("key", "", "被监禁验证者密钥文件")
-	feeMK := fs.String("fee-mk", "0.01", "手续费（MK，最低 0.01）")
+	feeMK := fs.String("fee-mk", "", "手续费（MK；空=按节点当前基础费自动出价）")
 	nodeURL := fs.String("node", "http://127.0.0.1:27656", "节点 API 地址")
 	fs.Parse(args)
 	if *keyPath == "" {
@@ -721,7 +747,7 @@ func cmdUnjail(args []string) error {
 	if err != nil {
 		return err
 	}
-	fee, err := parseMK(*feeMK)
+	fee, err := resolveFeeUMK(*nodeURL, *feeMK)
 	if err != nil {
 		return err
 	}

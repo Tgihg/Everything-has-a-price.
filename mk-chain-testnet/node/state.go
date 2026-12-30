@@ -72,6 +72,11 @@ type State struct {
 	ValSetDelayBlocks int64                 `json:"valset_delay_blocks"`
 	TotalIssuedUMK    int64                 `json:"total_issued_umk"`
 	TotalBurnedUMK    int64                 `json:"total_burned_umk"` // 含手续费销毁 + 罚没销毁
+	// BaseFeeUMK 下一块（Height+1）适用的浮动基础费，自
+	// types.FeeUpgradeHeight 块起生效；旧状态文件无此字段时为 0，
+	// CurrentBaseFee() 按初始值 0.1 MK 处理。由已确认区块交易数
+	// 确定性推导，重放/重启恢复一致。
+	BaseFeeUMK int64 `json:"base_fee_umk,omitempty"`
 	// ---- 罚没状态 ----
 	SlashDoubleSignBps       int64             `json:"slash_double_sign_bps"`
 	SlashReporterRewardBps   int64             `json:"slash_reporter_reward_bps"`
@@ -339,6 +344,24 @@ func (s *State) scheduleValSet(blockHeight int64) {
 	s.PendingSets = append([]PendingValSet{}, s.PendingSets[keepFrom:]...)
 }
 
+// CurrentBaseFee 下一块适用的基础费（旧状态无字段/低于下限时取下限=初始值）
+func (s *State) CurrentBaseFee() int64 {
+	if s.BaseFeeUMK < types.BaseFeeFloorUMK {
+		return types.BaseFeeFloorUMK
+	}
+	return s.BaseFeeUMK
+}
+
+// RequiredMinFee 指定高度区块内交易的最低手续费：激活高度前为旧
+// 最低费 0.01 MK，激活后为当块基础费。双签证据交易免手续费
+// （fee 可为 0；若付费须 >= 此值），不在此函数处理。
+func (s *State) RequiredMinFee(blockHeight int64) int64 {
+	if blockHeight >= types.FeeUpgradeHeight {
+		return s.CurrentBaseFee()
+	}
+	return types.MinFeeUMK
+}
+
 // CheckTxAgainst 检查一笔交易对当前状态是否可执行（余额/nonce/质押状态）
 func (s *State) CheckTxAgainst(tx *Tx) error {
 	if EffectiveChainID(tx.ChainID) != EffectiveChainID(s.ChainID) {
@@ -346,6 +369,11 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 	}
 	if err := tx.VerifyBasic(); err != nil {
 		return err
+	}
+	// 手续费下限按下一块高度判定：激活前 0.01 MK，激活后为基础费。
+	// 证据交易免手续费（fee=0 合法），付费则须达下限。
+	if minFee := s.RequiredMinFee(s.Height + 1); tx.FeeUMK < minFee && !(tx.Kind() == TxEvidence && tx.FeeUMK == 0) {
+		return fmt.Errorf("fee %d umk below required minimum %d umk for height %d", tx.FeeUMK, minFee, s.Height+1)
 	}
 	if tx.Nonce != s.Nonces[tx.From] {
 		return fmt.Errorf("bad nonce: tx %d, account %d", tx.Nonce, s.Nonces[tx.From])
@@ -486,17 +514,23 @@ func (s *State) CheckTxAgainst(tx *Tx) error {
 	return nil
 }
 
-// applyTx 在状态上执行一笔已校验的交易，手续费 90% 给提议者、10% 销毁。
+// applyTx 在状态上执行一笔已校验的交易。手续费分账：激活高度前
+// 90% 给提议者、10% 销毁；激活后基础费全额销毁、超出部分（小费）
+// 给提议者。
 // blockHeight 用于计算解绑结束高度。
 func (s *State) applyTx(tx *Tx, proposer string, blockHeight int64) error {
 	if err := s.CheckTxAgainst(tx); err != nil {
 		return err
 	}
-	// evidence 交易免手续费（fee 可为 0）；其余交易手续费 90/10 分账
+	// evidence 交易免手续费（fee 可为 0）；其余按高度分账
 	var valFee, burn int64
 	if tx.FeeUMK > 0 {
 		var err error
-		valFee, burn, err = keeper.SplitFee(tx.FeeUMK)
+		if blockHeight >= types.FeeUpgradeHeight {
+			valFee, burn, err = keeper.SplitFeeDynamic(tx.FeeUMK, s.CurrentBaseFee())
+		} else {
+			valFee, burn, err = keeper.SplitFee(tx.FeeUMK)
+		}
 		if err != nil {
 			return err
 		}
@@ -790,10 +824,15 @@ func (s *State) ValidateAndApplyBlock(b *Block) error {
 	if err := trial.accountDowntime(b); err != nil {
 		return err
 	}
-	// 提议者本块总收入 = 出块奖励 + 手续费 90% 分成，按委托比例分配为可领取收益
+	// 提议者本块总收入 = 出块奖励 + 手续费分成（激活前 90%、激活后小费），按委托比例分配
 	trial.distributeProposerIncome(b.Proposer, b.RewardUMK+trial.blockIncome)
 	trial.blockIncome = 0
 	trial.settleAutoCompound(b.Height)
+	// 浮动基础费：激活块起按本块交易数推导下一块基础费（确定性）。
+	// 激活前保持 0（旧状态兼容），CurrentBaseFee() 读作初始值。
+	if b.Height >= types.FeeUpgradeHeight {
+		trial.BaseFeeUMK = keeper.NextBaseFee(trial.CurrentBaseFee(), len(b.Txs))
+	}
 	trial.TotalIssuedUMK += b.RewardUMK
 	trial.Height = b.Height
 	trial.LastHash = b.Hash

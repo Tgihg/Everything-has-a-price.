@@ -77,9 +77,10 @@ func TestTxSignAndFeeSplit(t *testing.T) {
 	if err := state.CheckTxAgainst(replay); err == nil {
 		t.Error("replayed nonce should be rejected")
 	}
-	// 手续费低于 0.01 MK 应被拒
+	// 手续费低于 0.01 MK 应被拒（下限依赖高度/状态，在 CheckTxAgainst 校验；
+	// 浮动基础费激活后下限为基础费，见 fee_upgrade_test.go）
 	cheap, _ := SignTx(team, alice.Address, 1_000_000, types.MinFeeUMK-1, 1)
-	if err := cheap.VerifyBasic(); err == nil {
+	if err := state.CheckTxAgainst(cheap); err == nil {
 		t.Error("fee below minimum should be rejected")
 	}
 }
