@@ -3,57 +3,128 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MK 钱包（测试网）</title>
+<title>MK 钱包 · MAPK Mainnet</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
-         background:#0f1420; color:#e8ecf4; }
-  header { padding:16px; background:linear-gradient(135deg,#1b2a4a,#5a2a4a); }
-  header h1 { margin:0; font-size:20px; }
-  header p { margin:6px 0 0; font-size:13px; color:#c4b9dd; }
-  main { max-width:640px; margin:0 auto; padding:14px; }
-  .card { background:#182034; border:1px solid #273354; border-radius:12px;
-          padding:14px; margin-bottom:14px; }
-  .card h2 { margin:0 0 10px; font-size:16px; }
-  label { display:block; font-size:13px; color:#93a3c4; margin:10px 0 5px; }
-  input, textarea { width:100%; background:#0d1322; color:#e8ecf4; font-size:15px;
-    border:1px solid #33477a; border-radius:8px; padding:10px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --blue:#1e9bf0; --blue-d:#0b6fc4; --sky:#e8f6ff; --ink:#173a5e;
+          --muted:#5b7a99; --line:#d7ecfb; --pink:#ff7eb6; --green:#12b76a;
+          --amber:#f79009; --red:#f04438; }
+  body { margin:0; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#bfe8ff 0,#e8f6ff 220px,#f4fbff 420px) fixed; }
+  header { position:relative; overflow:hidden; text-align:center;
+    padding:26px 16px 30px; color:#fff;
+    background:linear-gradient(135deg,#35b6ff 0%,#1e9bf0 45%,#7b6cf0 100%); }
+  header::before, header::after { content:""; position:absolute; border-radius:50%;
+    border:3px solid rgba(255,255,255,.45); }
+  header::before { width:210px; height:74px; left:50%; top:-46px; transform:translateX(-50%); }
+  header::after { width:300px; height:300px; right:-130px; bottom:-190px;
+    background:rgba(255,255,255,.14); border:none; }
+  header h1 { margin:0; font-size:26px; letter-spacing:1px; position:relative; z-index:1;
+    text-shadow:0 2px 10px rgba(11,111,196,.45); }
+  header p { margin:7px 0 0; font-size:13px; color:#e3f4ff; position:relative; z-index:1; }
+  .chain-pill { display:inline-flex; align-items:center; gap:7px; margin-top:12px;
+    position:relative; z-index:1; background:rgba(255,255,255,.92); color:var(--ink);
+    border-radius:999px; padding:6px 14px; font-size:13px; font-weight:600;
+    box-shadow:0 4px 14px rgba(11,111,196,.25); }
+  .dot { width:9px; height:9px; border-radius:50%; background:#98a2b3; flex:none; }
+  .dot.on { background:var(--green); box-shadow:0 0 0 4px rgba(18,183,106,.22); }
+  .dot.off { background:var(--red); box-shadow:0 0 0 4px rgba(240,68,56,.18); }
+  main { max-width:720px; margin:-16px auto 0; padding:0 14px 14px; position:relative; z-index:2; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:20px;
+    padding:18px; margin-bottom:14px; box-shadow:0 8px 24px rgba(30,155,240,.10); }
+  .card h2 { margin:0 0 12px; font-size:17px; display:flex; align-items:center; gap:8px; }
+  .card h2::before { content:""; width:5px; height:18px; border-radius:3px;
+    background:linear-gradient(180deg,var(--blue),var(--pink)); flex:none; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 6px; font-weight:600; }
+  input, textarea, select { width:100%; background:#f7fcff; color:var(--ink); font-size:16px;
+    border:1.5px solid var(--line); border-radius:12px; padding:11px 12px; outline:none; }
+  input:focus, textarea:focus, select:focus { border-color:var(--blue);
+    box-shadow:0 0 0 4px rgba(30,155,240,.15); background:#fff; }
   textarea { min-height:64px; word-break:break-all; }
-  button { background:#3b6fe0; color:#fff; font-size:15px; padding:11px 16px;
-           border:none; border-radius:8px; cursor:pointer; }
-  button:active { opacity:.8; }
-  button:disabled { opacity:.45; }
-  button.ghost { background:#273354; }
-  button.danger { background:#8a3540; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  button { background:linear-gradient(135deg,#35b6ff,var(--blue-d)); color:#fff; font-size:15px;
+    font-weight:600; padding:11px 18px; border:none; border-radius:999px; cursor:pointer;
+    box-shadow:0 5px 14px rgba(30,155,240,.32); }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.45; box-shadow:none; }
+  button.ghost { background:var(--sky); color:var(--blue-d); box-shadow:none;
+    border:1.5px solid var(--line); }
+  button.danger { background:linear-gradient(135deg,#ff8a7a,#e5484d);
+    box-shadow:0 5px 14px rgba(229,72,77,.3); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .row input { flex:1; min-width:0; }
-  .hint { font-size:12px; color:#93a3c4; margin-top:8px; line-height:1.6; }
-  .warn { background:#4a3a1f; border:1px solid #8a6d35; color:#ffe9bd;
-          border-radius:10px; padding:11px 12px; margin-bottom:14px;
-          font-size:14px; line-height:1.7; }
-  .err { display:none; background:#4a1f24; border:1px solid #8a3540; color:#ffd7db;
-         border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px;
-         word-break:break-all; }
-  .ok { display:none; background:#1f4a2e; border:1px solid #358a50; color:#c9f5d6;
-        border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px;
-        word-break:break-all; line-height:1.7; }
-  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;
-          word-break:break-all; }
-  .balance { font-size:30px; font-weight:700; }
-  .balance small { font-size:14px; color:#93a3c4; font-weight:400; }
+  .hint { font-size:12.5px; color:var(--muted); margin-top:9px; line-height:1.65; }
+  .warn { background:#fff8e6; border:1.5px solid #ffd98a; color:#7a5200;
+    border-radius:16px; padding:12px 14px; margin-bottom:14px; font-size:14px; line-height:1.7; }
+  .err { display:none; background:#fff1f0; border:1.5px solid #ffb3ab; color:#b42318;
+    border-radius:16px; padding:11px 14px; margin-bottom:14px; font-size:14px;
+    word-break:break-all; line-height:1.6; }
+  .ok { display:none; background:#e9fbf2; border:1.5px solid #8fe3b8; color:#067647;
+    border-radius:16px; padding:11px 14px; margin-bottom:14px; font-size:14px;
+    word-break:break-all; line-height:1.7; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px;
+    word-break:break-all; }
+  .avatar { border-radius:50%; flex:none; box-shadow:0 3px 10px rgba(23,58,94,.18);
+    background:#fff; }
+  .addr-chip { display:inline-flex; align-items:center; gap:8px; max-width:100%;
+    background:#f2faff; border:1.5px solid var(--line); border-radius:999px;
+    padding:4px 6px 4px 4px; vertical-align:middle; }
+  .addr-text { color:var(--ink); font-weight:600; white-space:nowrap; }
+  .copy-btn { background:#fff; color:var(--blue-d); border:1.5px solid var(--line);
+    box-shadow:none; width:28px; height:28px; padding:0; font-size:14px; line-height:1;
+    display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .badge { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px;
+    font-weight:700; white-space:nowrap; }
+  .badge.active { background:#dcfae6; color:#067647; }
+  .badge.candidate { background:#e0f2fe; color:#026aa2; }
+  .badge.staking { background:#fef0c7; color:#b54708; }
+  .badge.unbonding { background:#f4ebff; color:#6941c6; }
+  .badge.jailed { background:#fee4e2; color:#b42318; }
+  .badge.none { background:#eaecf0; color:#475467; }
+  .stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .stat { background:linear-gradient(160deg,#f2faff,#e8f6ff); border:1.5px solid var(--line);
+    border-radius:16px; padding:13px; }
+  .stat .k { font-size:12px; color:var(--muted); font-weight:600; }
+  .stat .v { font-size:20px; font-weight:800; margin-top:5px; word-break:break-all;
+    color:var(--ink); }
+  .stat .v small { font-size:12px; color:var(--muted); font-weight:500; }
+  .stat.accent { background:linear-gradient(135deg,#35b6ff,#1e9bf0); border:none; }
+  .stat.accent .k, .stat.accent .v, .stat.accent .v small { color:#fff; }
+  .balance { font-size:34px; font-weight:800; letter-spacing:.5px; }
+  .balance small { font-size:15px; color:var(--muted); font-weight:500; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:9px 7px; border-bottom:1px solid #eaf5fd;
+    vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; white-space:nowrap; font-size:12px; }
+  tr.block-row { cursor:pointer; }
+  tr.block-row:active { background:#f2faff; }
+  .tag { display:inline-block; background:var(--sky); color:var(--blue-d); border-radius:999px;
+    padding:2px 11px; font-size:12px; font-weight:700; }
+  .kv { font-size:13.5px; line-height:2; word-break:break-all; }
+  .kv b { color:var(--muted); font-weight:600; display:inline-block; min-width:88px; }
+  .qr-box { text-align:center; padding:14px 0 4px; }
+  .qr-box .qr { border:1.5px solid var(--line); border-radius:16px; padding:6px;
+    background:#fff; box-shadow:0 6px 18px rgba(30,155,240,.12); }
+  .val-item { display:flex; align-items:center; gap:10px; padding:10px 4px;
+    border-bottom:1px solid #eaf5fd; }
+  .val-item:last-child { border-bottom:none; }
+  .val-item .grow { flex:1; min-width:0; }
+  .val-item .name { font-weight:700; font-size:15px; }
+  .val-item .sub { font-size:12px; color:var(--muted); margin-top:2px; line-height:1.55; }
+  footer { text-align:center; color:var(--muted); font-size:12px; padding:8px 16px 32px;
+    line-height:1.8; }
+  a { color:var(--blue-d); font-weight:600; text-decoration:none; }
   #walletCard, #sendCard { display:none; }
-  footer { text-align:center; color:#6d7ea3; font-size:12px; padding:10px 16px 28px;
-           line-height:1.7; }
-  a { color:#7fa8f0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>👛 MK 钱包</h1>
-  <p>MAPK Mainnet Public Chain · 测试网（mapk-testnet-1）</p>
+  <h1>MK 钱包</h1>
+  <p>MAPK Mainnet Public Chain · Ed25519 + ML-DSA-44 抗量子双签</p>
+  <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>测试网专用钱包。</b>测试币没有价值，<b>不要往这个地址转任何主网资产</b>。
+  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
     私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
     但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
   <div class="err" id="err"></div>
@@ -62,12 +133,10 @@
   <section class="card">
     <h2>节点 API 地址</h2>
     <div class="row">
-      <input id="api" inputmode="url" placeholder="http://127.0.0.1:27656">
+      <input id="api" inputmode="url" placeholder="https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev">
       <button id="saveApi">连接</button>
     </div>
-    <div class="hint">默认连本机节点 <span class="mono">http://127.0.0.1:27656</span>。
-      在 mapk.love 远程打开时，需改成你节点的公网 API 地址（测试网 API 无鉴权，
-      公网暴露请走 HTTPS 反向代理）。查余额和发交易都走这个地址，签名在本地完成。</div>
+    <div class="hint">默认连主网公开节点。节点短暂离线时页面会提示，稍等守护重启后点「刷新余额」即可；签名始终在本地完成，私钥不出本机。</div>
   </section>
 
   <section class="card" id="createCard">
@@ -85,15 +154,34 @@
 
   <section class="card" id="walletCard">
     <h2>我的钱包</h2>
-    <label>地址</label>
-    <div class="mono" id="address">-</div>
-    <div class="row" style="margin-top:8px">
+    <div class="row" style="gap:14px">
+      <span id="walletAvatar"></span>
+      <div style="flex:1;min-width:0">
+        <div id="addressChip"></div>
+        <div class="mono" id="address" style="color:var(--muted);margin-top:6px">-</div>
+      </div>
+      <span class="badge none" id="valBadge">未质押</span>
+    </div>
+    <div class="row" style="margin-top:12px">
       <button id="copyAddr" class="ghost">复制地址</button>
       <button id="refreshBal" class="ghost">刷新余额</button>
       <button id="copyValInfo" class="ghost">复制验证者信息</button>
+      <button id="toggleQr" class="ghost">收款二维码</button>
     </div>
-    <label>余额</label>
-    <div class="balance"><span id="balance">-</span> <small>MK</small></div>
+    <div class="qr-box" id="qrBox" style="display:none">
+      <div id="qrImg"></div>
+      <div class="hint">扫码向我的地址转账（MK 主网）</div>
+    </div>
+    <div class="stat-grid" style="margin-top:16px">
+      <div class="stat accent"><div class="k">可用余额</div>
+        <div class="v"><span id="balance">-</span> <small>MK</small></div></div>
+      <div class="stat"><div class="k">质押中</div>
+        <div class="v"><span id="stakeStat">-</span> <small>MK</small></div></div>
+      <div class="stat"><div class="k">委托中</div>
+        <div class="v"><span id="delegatedStat">-</span> <small>MK</small></div></div>
+      <div class="stat"><div class="k">可领取收益</div>
+        <div class="v"><span id="claimableStat">-</span> <small>MK</small></div></div>
+    </div>
     <div class="hint" id="nonceHint">nonce：-</div>
     <label>私钥备份</label>
     <div class="row">
@@ -102,7 +190,7 @@
       <button id="forgetBtn" class="ghost">退出并清除</button>
     </div>
     <div id="exportBox" style="display:none;margin-top:10px">
-      <div class="warn" style="margin-bottom:8px">🔑 下面是你的私钥（测试网）。抄下来离线保存，
+      <div class="warn" style="margin-bottom:8px">🔑 下面是你的私钥。抄下来离线保存，
         不要截图发给任何人，不要存到云盘/聊天记录。</div>
       <textarea id="exportKey" readonly></textarea>
       <div class="row" style="margin-top:8px"><button id="copyKey" class="ghost">复制私钥</button></div>
@@ -126,61 +214,176 @@
     <div id="txResult" class="hint" style="font-size:13px"></div>
   </section>
 
-  <section class="card" id="stakeCard">
-    <h2>质押成为验证者</h2>
-    <div class="hint" id="stakeHint">质押累计 ≥ 12,000 MK 进入候选集（上限 105 名，按质押额排序），
-      验证者集变更延迟若干块生效。收益 = 出块奖励 5 MK/块（轮流提议）+ 手续费 90% 分成，
-      无额外利息。退出后进入解绑期（默认 7 天），期满质押币回到可用余额。</div>
-    <label>质押金额（MK，可追加质押）</label>
-    <input id="stakeAmount" inputmode="decimal" placeholder="例如 12000">
-    <label>验证者名字（可选）</label>
-    <input id="stakeName" placeholder="例如 val5" autocomplete="off">
-    <label>手续费（MK，已自动填最低 0.01）</label>
-    <input id="stakeFee" inputmode="decimal" value="0.01">
-    <div class="row" style="margin-top:12px">
-      <button id="stakeBtn">质押</button>
-      <button id="unstakeBtn" class="danger">退出验证者（解绑）</button>
-    </div>
-    <div id="stakeResult" class="hint" style="font-size:13px"></div>
-  </section>
+  
 
-  <section class="card" id="delegateCard">
-    <h2>委托质押（散户也能赚）</h2>
-    <div class="hint">不用自己跑节点：把 MK 委托给验证者（最低 1 MK），分享其出块收益。
-      验证者先扣佣金（默认 10%），剩余按份额分配，收益记为可领取，点「领取收益」到账。
-      <b>风险：验证者双签被罚 5% 时，委托额同比例被罚；取消委托有解绑期（默认 7 天）无收益；
-      佣金可调整（延迟 100 块生效）。</b></div>
-    <label>选择验证者</label>
-    <select id="delValidator" style="width:100%;padding:10px;border-radius:8px"></select>
-    <div class="hint" id="delEstimate">连接节点后显示预估年化（粗算，不保证收益）。</div>
-    <label>委托 / 取消委托金额（MK）</label>
-    <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
-    <label>手续费（MK，已自动填最低 0.01）</label>
-    <input id="delFee" inputmode="decimal" value="0.01">
-    <div class="row" style="margin-top:12px;flex-wrap:wrap">
-      <button id="delegateBtn">委托</button>
-      <button id="undelegateBtn" class="danger">取消委托（解绑）</button>
-      <button id="claimBtn">领取全部收益</button>
-    </div>
-    <label>转委托到（从上面选中的验证者转出，不经解绑期；转入后冷却 7 天内不能再从目标转出）</label>
-    <select id="redelValidator" style="width:100%;padding:10px;border-radius:8px"></select>
-    <div class="row" style="margin-top:8px"><button id="redelegateBtn" class="ghost">转委托（金额用上面填的）</button></div>
-    <label>自动复投（对上面选中的验证者：收益达阈值默认 1 MK 时自动转为新增委托）</label>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">
-      <button id="autoCompoundOnBtn" class="ghost">开启自动复投</button>
-      <button id="autoCompoundOffBtn" class="ghost">关闭自动复投</button>
-    </div>
-    <div class="hint" id="delInfo"></div>
-    <div id="delResult" class="hint" style="font-size:13px"></div>
-    <label>我是验证者：调整佣金 %（0-50，延迟生效）</label>
-    <input id="commissionPct" inputmode="decimal" placeholder="例如 10">
-    <div class="row" style="margin-top:8px"><button id="commissionBtn" class="ghost">调整佣金</button></div>
+  
+<section class="card">
+    <h2>质押与委托</h2>
+    <div class="hint" style="margin:0 0 12px">成为验证者（12,000 MK 门槛）、委托质押、领取收益、退出解绑，都搬到质押子站了，同一个钱包私钥导入即可，签名仍只在本机浏览器。</div>
+    <div class="row"><a href="https://stake.mapk.love"><button type="button">前往 stake.mapk.love 质押中心</button></a></div>
   </section>
 </main>
 <footer>
-  测试网钱包（Ed25519 + ML-DSA-44 混合双签），未经审计、不可上主网。<br>
-  区块浏览器：<a href="mk-explorer.html">mk-explorer.html</a>
+  MK 主网钱包（Ed25519 + ML-DSA-44 混合双签），早期网络未经第三方审计。<br>
+  区块浏览器：<a href="mk-explorer.html">mk-explorer.html</a> · <a href="https://mapk.love">mapk.love</a>
 </footer>
+<script>
+// MK UI helpers: identicon avatar, short address, QR code (byte mode, ECC M, v1-6)
+'use strict';
+const MKUI = (() => {
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const shortAddr = (a, head=10, tail=6) => !a ? '-' : (a.length > head+tail+1 ? a.slice(0,head)+'…'+a.slice(-tail) : a);
+  function hash32(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619);} return h>>>0; }
+  // Deterministic gradient identicon: 5x5 mirrored cells + halo ring, hues from address
+  function avatarSVG(addr, size=44){
+    const seed = String(addr||'mapk');
+    let h = hash32(seed);
+    const rnd = () => { h = Math.imul(h ^ (h>>>15), 2246822519); h ^= h>>>13; return (h>>>0)/4294967296; };
+    const hue1 = Math.floor(rnd()*360), hue2 = (hue1 + 50 + Math.floor(rnd()*90)) % 360;
+    const id = 'g' + hash32(seed).toString(36) + size;
+    let cells='';
+    for(let y=0;y<5;y++) for(let x=0;x<3;x++){
+      if(rnd() < 0.52){
+        const c = `hsl(${(hue1 + rnd()*60)|0} 85% ${52+rnd()*18}%)`;
+        cells += `<rect x="${8+x*6.4}" y="${8+y*6.4}" width="6.4" height="6.4" rx="1.6" fill="${c}"/>`;
+        if(x<2) cells += `<rect x="${8+(4-x)*6.4}" y="${8+y*6.4}" width="6.4" height="6.4" rx="1.6" fill="${c}"/>`;
+      }
+    }
+    return `<svg class="avatar" width="${size}" height="${size}" viewBox="0 0 48 48" role="img" aria-label="地址头像">`+
+      `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">`+
+      `<stop offset="0" stop-color="hsl(${hue1} 90% 88%)"/><stop offset="1" stop-color="hsl(${hue2} 90% 80%)"/></linearGradient></defs>`+
+      `<circle cx="24" cy="24" r="23" fill="url(#${id})"/>`+
+      `<ellipse cx="24" cy="10.5" rx="11" ry="3.4" fill="none" stroke="hsl(${hue1} 90% 55%)" stroke-width="2.2" opacity=".85"/>`+
+      cells + `</svg>`;
+  }
+  function addrChip(addr, opts={}){
+    if(!addr) return '-';
+    const size = opts.size || 30;
+    return `<span class="addr-chip" title="${esc(addr)}">${avatarSVG(addr,size)}`+
+      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||10, opts.tail||6))}</span>`+
+      `<button type="button" class="copy-btn" data-copy="${esc(addr)}" aria-label="复制地址">⧉</button></span>`;
+  }
+  // ---- QR encoder: byte mode, ECC level M, versions 1..6 ----
+  const GF_EXP=new Uint8Array(512), GF_LOG=new Uint8Array(256);
+  { let x=1; for(let i=0;i<255;i++){ GF_EXP[i]=x; GF_LOG[x]=i; x<<=1; if(x&0x100) x^=0x11d; }
+    for(let i=255;i<512;i++) GF_EXP[i]=GF_EXP[i-255]; }
+  const gfMul=(a,b)=> a&&b ? GF_EXP[GF_LOG[a]+GF_LOG[b]] : 0;
+  function rsGenPoly(n){ let p=[1]; for(let i=0;i<n;i++){ const q=[1,GF_EXP[i]]; const r=new Array(p.length+1).fill(0);
+    for(let j=0;j<p.length;j++) for(let k=0;k<2;k++) r[j+k]^=gfMul(p[j],q[k]); p=r; } return p; }
+  function rsEncode(data, n){ const gen=rsGenPoly(n); const res=new Array(n).fill(0);
+    for(const b of data){ const factor=b^res.shift(); res.push(0);
+      for(let i=0;i<n;i++) res[i]^=gfMul(gen[i+1],factor); } return res; }
+  // [totalCodewords, eccPerBlock, [[blocks, dataPerBlock],...]] for ECC M v1..v6
+  const QR_TABLE={1:[26,10,[[1,16]]],2:[44,16,[[1,28]]],3:[70,26,[[1,44]]],
+    4:[100,18,[[2,32]]],5:[134,24,[[2,43]]],6:[172,16,[[4,27]]]};
+  const ALIGN={1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34]};
+  function qrMatrix(text){
+    const bytes=[...new TextEncoder().encode(text)];
+    let version=0;
+    for(let v=1;v<=6;v++){ const cap=QR_TABLE[v][2].reduce((s,[n,d])=>s+n*d,0);
+      if(bytes.length+2<=cap){ version=v; break; } }
+    if(!version) throw new Error('内容太长，无法生成二维码');
+    const [total, eccLen, groups]=QR_TABLE[version];
+    const dataCap=groups.reduce((s,[n,d])=>s+n*d,0);
+    const bits=[];
+    const push=(val,len)=>{ for(let i=len-1;i>=0;i--) bits.push((val>>>i)&1); };
+    push(0b0100,4); push(bytes.length,8);
+    bytes.forEach(b=>push(b,8));
+    push(0,Math.min(4,dataCap*8-bits.length));
+    while(bits.length%8) bits.push(0);
+    const data=[]; for(let i=0;i<bits.length;i+=8){ let b=0; for(let j=0;j<8;j++) b=(b<<1)|bits[i+j]; data.push(b); }
+    for(let pad=0xec; data.length<dataCap; pad^=0xec^0x11) data.push(pad);
+    // split blocks, ecc, interleave
+    const blocks=[]; let off=0;
+    for(const [n,d] of groups) for(let i=0;i<n;i++){ const blk=data.slice(off,off+d); off+=d;
+      blocks.push({data:blk, ecc:rsEncode(blk,eccLen)}); }
+    const codewords=[];
+    const maxD=Math.max(...blocks.map(b=>b.data.length));
+    for(let i=0;i<maxD;i++) for(const b of blocks) if(i<b.data.length) codewords.push(b.data[i]);
+    for(let i=0;i<eccLen;i++) for(const b of blocks) codewords.push(b.ecc[i]);
+    const size=17+4*version;
+    const m=Array.from({length:size},()=>new Array(size).fill(null));
+    const set=(x,y,v)=>{ if(x>=0&&x<size&&y>=0&&y<size) m[y][x]=v; };
+    const finder=(cx,cy)=>{ for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){
+      const d=Math.max(Math.abs(dx),Math.abs(dy));
+      set(cx+dx,cy+dy, d!==2&&d!==4?1:0); } };
+    finder(3,3); finder(size-4,3); finder(3,size-4);
+    for(let i=0;i<size;i++){ if(m[6][i]===null) m[6][i]=i%2?0:1; if(m[i][6]===null) m[i][6]=i%2?0:1; }
+    const align=ALIGN[version];
+    for(const cy of align) for(const cx of align){
+      if((cx===6&&cy===6)||(cx===6&&cy===size-7)||(cx===size-7&&cy===6)) continue;
+      for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++)
+        set(cx+dx,cy+dy, Math.max(Math.abs(dx),Math.abs(dy))!==1?1:0);
+    }
+    // reserve format info areas
+    for(let i=0;i<9;i++){ if(m[8][i]===null)m[8][i]=0; if(m[i][8]===null)m[i][8]=0; }
+    for(let i=0;i<8;i++){ if(m[8][size-1-i]===null)m[8][size-1-i]=0; if(m[size-1-i][8]===null)m[size-1-i][8]=0; }
+    m[size-8][8]=1; // dark module
+    // data placement, mask 0 (checkerboard) applied on the fly
+    const dataBits=[]; codewords.forEach(b=>{ for(let i=7;i>=0;i--) dataBits.push((b>>>i)&1); });
+    let bi=0, upward=true;
+    for(let col=size-1; col>0; col-=2){
+      if(col===6) col=5;
+      for(let row=0; row<size; row++){
+        const y=upward? size-1-row : row;
+        for(const x of [col,col-1]){
+          if(m[y][x]!==null) continue;
+          let bit= bi<dataBits.length ? dataBits[bi++] : 0;
+          if((x+y)%2===0) bit^=1; // mask 0
+          m[y][x]=bit;
+        }
+      }
+      upward=!upward;
+    }
+    // format info: ECC M = 00, mask 0 => data bits 00000, BCH(15,5) gen 0x537, mask 0x5412
+    let fmt=0; { let d=0; let rem=d;
+      for(let i=0;i<10;i++) rem=(rem<<1)^(((rem>>>9)&1)?0x537:0);
+      fmt=((d<<10)| (rem&0x3ff)) ^ 0x5412; }
+    const fbit=i=>(fmt>>>i)&1;
+    const pos1=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    pos1.forEach(([x,y],i)=>{ m[y][x]=fbit(14-i); });
+    for(let i=0;i<7;i++) m[size-1-i][8]=fbit(14-i);
+    for(let i=0;i<8;i++) m[8][size-8+i]=fbit(7-i);
+    m[size-8][8]=1;
+    return m;
+  }
+  function qrSVG(text, px=168){
+    const m=qrMatrix(text), n=m.length, quiet=2, total=n+quiet*2;
+    let path='';
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(m[y][x]) path+=`M${x+quiet} ${y+quiet}h1v1h-1z`;
+    return `<svg class="qr" width="${px}" height="${px}" viewBox="0 0 ${total} ${total}" role="img" aria-label="收款二维码">`+
+      `<rect width="${total}" height="${total}" fill="#fff"/><path d="${path}" fill="#123a63"/></svg>`;
+  }
+  // global copy-button handler (event delegation)
+  document.addEventListener('click', async e=>{
+    const btn=e.target.closest('[data-copy]'); if(!btn) return;
+    try{ await navigator.clipboard.writeText(btn.dataset.copy);
+      const old=btn.textContent; btn.textContent='✓'; setTimeout(()=>btn.textContent=old,1200);
+    }catch(_){ /* clipboard unavailable */ }
+  });
+  return { esc, shortAddr, avatarSVG, addrChip, qrSVG, qrMatrix };
+})();
+
+function setChainPill(on, text) {
+  const dot = document.getElementById('chainDot'), pill = document.getElementById('chainPill');
+  if (!dot || !pill) return;
+  dot.className = 'dot ' + (on ? 'on' : 'off');
+  pill.textContent = text || (on ? '主网已连接' : '主网节点暂时离线，等待重启…');
+}
+async function pollChain() {
+  try {
+    const r = await fetch(apiBase.replace(/\/+$/,'') + '/status');
+    if (!r.ok) throw new Error(r.status);
+    const st = await r.json();
+    setChainPill(true, (st.chain_id || 'mapk-mainnet-1') + ' · 高度 ' + st.height + ' · 验证者 ' + st.validators);
+  } catch (_) { setChainPill(false); }
+}
+document.getElementById('toggleQr').addEventListener('click', () => {
+  const b = document.getElementById('qrBox');
+  b.style.display = b.style.display === 'none' ? 'block' : 'none';
+});
+setInterval(pollChain, 10000);
+</script>
 <script id="ml-dsa44">
 /* ML-DSA-44 (FIPS 204) 实现：@noble/post-quantum v0.8.1，MIT License (c) 2024 Paul Miller (paulmillr.com)，
    经 esbuild 打包压缩内嵌（约 27KB），暴露 globalThis.MLDSA44 = {keygen, sign, verify, getPublicKey}。 */
@@ -426,8 +629,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-let apiBase = localStorage.getItem('mk_api_base') || 'http://127.0.0.1:27656';
+let apiBase = localStorage.getItem('mk_api_base') || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
+if (/127\.0\.0\.1|localhost/.test(apiBase) && !/127\.0\.0\.1|localhost/.test(location.hostname))
+  apiBase = 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev'; // 远程打开时旧的本机地址自动切到主网公开节点
 $('api').value = apiBase;
+pollChain();
 let kp = null; // 当前钱包 {address, pubkeyHex, privkeyHex, ...}
 
 function showErr(msg) {
@@ -465,23 +671,24 @@ async function refreshBalance() {
   try {
     const a = await api('/account?address=' + encodeURIComponent(kp.address));
     $('balance').textContent = a.balance_mk;
+    $('stakeStat').textContent = a.stake_mk || '0';
+    $('delegatedStat').textContent = a.total_delegated_mk || '0';
+    $('claimableStat').textContent = a.claimable_reward_mk || '0';
+    const vb = $('valBadge');
+    vb.textContent = {none:'未质押', staking:'质押未达门槛', candidate:'候选验证者',
+      active:'活跃验证者', unbonding:'解绑中', jailed:'监禁中'}[a.validator_status] || a.validator_status;
+    vb.className = 'badge ' + (a.validator_status || 'none');
+    pollChain();
     const statusTxt = {none:'未质押', staking:'质押未达 12,000 门槛', candidate:'候选验证者（等待生效/名额）',
       active:'活跃验证者', unbonding:'解绑中'}[a.validator_status] || a.validator_status;
     $('nonceHint').textContent = 'nonce：' + a.nonce + ' · 质押：' + (a.stake_mk || '0') +
       ' MK（' + statusTxt + (a.unbond_end_height ? '，解绑结束高度 ' + a.unbond_end_height : '') +
       '）· 节点：' + apiBase;
-    const dels = (a.delegations || []).map(d =>
-      '委托 ' + (d.validator_name || d.validator.slice(0, 12) + '…') + '：' + d.amount_mk +
-      ' MK，可领取 ' + d.reward_mk + ' MK' + (d.auto_compound ? '（自动复投开）' : '')).join('；');
-    const unb = (a.unbonding_delegations || []).map(u =>
-      '解绑中 ' + u.amount_mk + ' MK（至高度 ' + u.end_height + '）').join('；');
-    $('delInfo').textContent = '可领取收益合计 ' + (a.claimable_reward_mk || '0') + ' MK' +
-      (dels ? ' · ' + dels : '') + (unb ? ' · ' + unb : '');
     showErr('');
     return a;
   } catch (e) {
     $('balance').textContent = '-';
-    showErr('查余额失败，连不上节点 API（' + apiBase + '）：' + e.message);
+    showErr('主网节点暂时连不上（可能正在重启，约每 40 分钟一次，守护会自动拉起）。稍等一两分钟点「刷新余额」即可，余额和质押都不会丢。详情：' + e.message); setChainPill(false);
     return null;
   }
 }
@@ -489,6 +696,9 @@ async function refreshBalance() {
 function setWallet(newKp, note) {
   kp = newKp;
   $('address').textContent = kp.address;
+  $('walletAvatar').innerHTML = MKUI.avatarSVG(kp.address, 56);
+  $('addressChip').innerHTML = MKUI.addrChip(kp.address, {size:34, head:12, tail:8});
+  $('qrImg').innerHTML = MKUI.qrSVG(kp.address, 176);
   $('walletCard').style.display = 'block';
   $('sendCard').style.display = 'block';
   $('exportBox').style.display = 'none';
@@ -554,7 +764,7 @@ $('refreshBal').addEventListener('click', refreshBalance);
 $('saveApi').addEventListener('click', () => {
   apiBase = $('api').value.trim() || 'http://127.0.0.1:27656';
   localStorage.setItem('mk_api_base', apiBase);
-  showOk('节点 API 已切换到 ' + apiBase);
+  showOk('节点 API 已切换到 ' + apiBase); pollChain();
   refreshBalance();
 });
 
@@ -631,41 +841,7 @@ async function submitAndWait(tx, resultEl) {
   await refreshBalance();
 }
 
-$('stakeBtn').addEventListener('click', async () => {
-  if (!kp) { showErr('先创建或导入钱包'); return; }
-  showErr(''); showOk('');
-  let amountUMK, feeUMK;
-  try {
-    amountUMK = parseMK($('stakeAmount').value);
-    feeUMK = parseMK($('stakeFee').value || '0.01');
-  } catch (e) { showErr(e.message); return; }
-  if (amountUMK <= 0) { showErr('质押金额必须大于 0'); return; }
-  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
-  const btn = $('stakeBtn'); btn.disabled = true;
-  try {
-    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
-    if (acct.balance_umk < amountUMK + feeUMK) throw new Error('余额不足（含手续费）');
-    const tx = await MKCrypto.signStakeTx(kp, $('stakeName').value.trim(), amountUMK, feeUMK, acct.nonce, await fetchChainId());
-    await submitAndWait(tx, $('stakeResult'));
-  } catch (e) { showErr('质押失败：' + e.message); }
-  finally { btn.disabled = false; }
-});
 
-$('unstakeBtn').addEventListener('click', async () => {
-  if (!kp) { showErr('先创建或导入钱包'); return; }
-  if (!confirm('确认退出验证者？全部质押进入解绑期（默认 7 天），期间不能出块/投票，也不能重新质押，期满币回到可用余额。')) return;
-  showErr(''); showOk('');
-  let feeUMK;
-  try { feeUMK = parseMK($('stakeFee').value || '0.01'); } catch (e) { showErr(e.message); return; }
-  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
-  const btn = $('unstakeBtn'); btn.disabled = true;
-  try {
-    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
-    const tx = await MKCrypto.signUnstakeTx(kp, feeUMK, acct.nonce, await fetchChainId());
-    await submitAndWait(tx, $('stakeResult'));
-  } catch (e) { showErr('退出失败：' + e.message); }
-  finally { btn.disabled = false; }
-});
 
 // 打开页面时恢复本机保存的钱包
 (async () => {
@@ -677,100 +853,5 @@ $('unstakeBtn').addEventListener('click', async () => {
 })();
 </script>
 
-<script>
-'use strict';
-// 委托质押：验证者列表、预估年化与操作
-let delValidators = [];
-async function refreshValidators() {
-  try {
-    const [vals, status] = await Promise.all([api('/validators'), api('/status')]);
-    const all = [...(vals.validators || []), ...(vals.candidates || [])]
-      .filter(v => Number(v.stake_mk) >= 12000);
-    delValidators = all;
-    const sel = document.getElementById('delValidator');
-    const cur = sel.value;
-    sel.innerHTML = all.map(v =>
-      '<option value="' + v.address + '">' + (v.name || v.address.slice(0, 12)) +
-      ' · 总权重 ' + v.total_weight_mk + ' MK · 委托 ' + v.delegated_total_mk +
-      ' MK（' + v.delegator_count + '人）· 佣金 ' + (v.commission_bps / 100) + '% · ' + v.status + '</option>').join('');
-    if (cur && all.some(v => v.address === cur)) sel.value = cur;
-    const sel2 = document.getElementById('redelValidator');
-    if (sel2) {
-      const cur2 = sel2.value;
-      sel2.innerHTML = sel.innerHTML;
-      if (cur2 && all.some(v => v.address === cur2)) sel2.value = cur2;
-    }
-    updateEstimate(status);
-  } catch (e) { /* 未连接时静默 */ }
-}
-function updateEstimate(status) {
-  const sel = document.getElementById('delValidator');
-  const v = delValidators.find(x => x.address === sel.value);
-  const el = document.getElementById('delEstimate');
-  if (!v) { el.textContent = '暂无可委托的验证者（自质押需 ≥12,000 MK）。'; return; }
-  const nVal = Math.max(1, (status && status.validators) || delValidators.length || 1);
-  // 粗算：年出块奖励总额 / 活跃验证者数（轮流提议均分，忽略手续费与减产）
-  const annualPerVal = 15768000 * 5 / nVal;
-  const weight = Number(v.total_weight_mk) || 12000;
-  const apr = annualPerVal * (1 - v.commission_bps / 10000) / weight * 100;
-  el.textContent = '预估年化约 ' + apr.toFixed(2) + '%（按当前 ' + nVal +
-    ' 名活跃验证者、总权重 ' + v.total_weight_mk + ' MK、佣金 ' + (v.commission_bps / 100) +
-    '% 粗算，未计手续费收入；实际随权重/验证者数/在线率变化，不保证收益，罚没风险自担）。';
-}
-document.getElementById('delValidator').addEventListener('change', () => refreshValidators());
-async function delAction(kind) {
-  if (!kp) { showErr('先创建或导入钱包'); return; }
-  showErr(''); showOk('');
-  const validator = document.getElementById('delValidator').value;
-  let amountUMK = 0, feeUMK;
-  try {
-    feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
-    if (kind === 'delegate' || kind === 'undelegate' || kind === 'redelegate')
-      amountUMK = parseMK(document.getElementById('delAmount').value);
-  } catch (e) { showErr(e.message); return; }
-  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
-  if (kind === 'delegate' && amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
-  if (kind === 'undelegate' && amountUMK <= 0) { showErr('取消委托金额必须大于 0'); return; }
-  const dstValidator = document.getElementById('redelValidator').value;
-  if (kind === 'redelegate') {
-    if (amountUMK < 1000000) { showErr('转委托最低 1 MK（全额转走请用 CLI）'); return; }
-    if (!dstValidator || dstValidator === validator) { showErr('转委托目标不能与源验证者相同'); return; }
-    if (!confirm('确认转委托？不经解绑期立即生效；转入后冷却期（默认 7 天）内不能再从目标验证者转出。')) return;
-  }
-  if (kind === 'undelegate' && !confirm('确认取消委托？进入解绑期（默认 7 天）无收益，期满回到可用余额。')) return;
-  try {
-    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
-    let tx;
-    if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
-    else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
-    else if (kind === 'redelegate') tx = await MKCrypto.signRedelegateTx(kp, validator, dstValidator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
-    else if (kind === 'autoCompoundOn' || kind === 'autoCompoundOff')
-      tx = await MKCrypto.signSetAutoCompoundTx(kp, validator, kind === 'autoCompoundOn', feeUMK, acct.nonce, await fetchChainId());
-    else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce, await fetchChainId());
-    await submitAndWait(tx, document.getElementById('delResult'));
-    refreshValidators();
-  } catch (e) { showErr('操作失败：' + e.message); }
-}
-document.getElementById('delegateBtn').addEventListener('click', () => delAction('delegate'));
-document.getElementById('undelegateBtn').addEventListener('click', () => delAction('undelegate'));
-document.getElementById('redelegateBtn').addEventListener('click', () => delAction('redelegate'));
-document.getElementById('claimBtn').addEventListener('click', () => delAction('claim'));
-document.getElementById('autoCompoundOnBtn').addEventListener('click', () => delAction('autoCompoundOn'));
-document.getElementById('autoCompoundOffBtn').addEventListener('click', () => delAction('autoCompoundOff'));
-document.getElementById('commissionBtn').addEventListener('click', async () => {
-  if (!kp) { showErr('先创建或导入钱包'); return; }
-  const pct = Number(document.getElementById('commissionPct').value);
-  if (!(pct >= 0 && pct <= 50)) { showErr('佣金须在 0-50% 之间'); return; }
-  try {
-    const feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
-    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
-    const tx = await MKCrypto.signSetCommissionTx(kp, Math.round(pct * 100), feeUMK, acct.nonce, await fetchChainId());
-    await submitAndWait(tx, document.getElementById('delResult'));
-    refreshValidators();
-  } catch (e) { showErr('调整佣金失败：' + e.message); }
-});
-refreshValidators();
-setInterval(refreshValidators, 15000);
-</script>
 </body>
 </html>

@@ -3,53 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MK 链区块浏览器（测试网）</title>
+<title>MK 链区块浏览器 · MAPK Mainnet</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
-         background:#0f1420; color:#e8ecf4; }
-  header { padding:16px; background:linear-gradient(135deg,#1b2a4a,#3a2a5a); }
-  header h1 { margin:0; font-size:20px; }
-  header p { margin:6px 0 0; font-size:13px; color:#b9c4dd; }
-  main { max-width:860px; margin:0 auto; padding:14px; }
-  .card { background:#182034; border:1px solid #273354; border-radius:12px;
-          padding:14px; margin-bottom:14px; }
-  .card h2 { margin:0 0 10px; font-size:16px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
-  .stat { background:#101827; border-radius:10px; padding:10px; }
-  .stat .k { font-size:12px; color:#93a3c4; }
-  .stat .v { font-size:18px; font-weight:600; margin-top:4px; word-break:break-all; }
-  .stat .v small { font-size:12px; color:#93a3c4; font-weight:400; }
-  input, button { font-size:15px; border-radius:8px; border:1px solid #33477a; }
-  input { background:#0d1322; color:#e8ecf4; padding:10px; width:100%; }
-  button { background:#3b6fe0; color:#fff; padding:10px 16px; border:none; cursor:pointer; }
-  button:active { opacity:.8; }
-  .row { display:flex; gap:8px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --blue:#1e9bf0; --blue-d:#0b6fc4; --sky:#e8f6ff; --ink:#173a5e;
+          --muted:#5b7a99; --line:#d7ecfb; --pink:#ff7eb6; --green:#12b76a;
+          --amber:#f79009; --red:#f04438; }
+  body { margin:0; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#bfe8ff 0,#e8f6ff 220px,#f4fbff 420px) fixed; }
+  header { position:relative; overflow:hidden; text-align:center;
+    padding:26px 16px 30px; color:#fff;
+    background:linear-gradient(135deg,#35b6ff 0%,#1e9bf0 45%,#7b6cf0 100%); }
+  header::before, header::after { content:""; position:absolute; border-radius:50%;
+    border:3px solid rgba(255,255,255,.45); }
+  header::before { width:210px; height:74px; left:50%; top:-46px; transform:translateX(-50%); }
+  header::after { width:300px; height:300px; right:-130px; bottom:-190px;
+    background:rgba(255,255,255,.14); border:none; }
+  header h1 { margin:0; font-size:26px; letter-spacing:1px; position:relative; z-index:1;
+    text-shadow:0 2px 10px rgba(11,111,196,.45); }
+  header p { margin:7px 0 0; font-size:13px; color:#e3f4ff; position:relative; z-index:1; }
+  .chain-pill { display:inline-flex; align-items:center; gap:7px; margin-top:12px;
+    position:relative; z-index:1; background:rgba(255,255,255,.92); color:var(--ink);
+    border-radius:999px; padding:6px 14px; font-size:13px; font-weight:600;
+    box-shadow:0 4px 14px rgba(11,111,196,.25); }
+  .dot { width:9px; height:9px; border-radius:50%; background:#98a2b3; flex:none; }
+  .dot.on { background:var(--green); box-shadow:0 0 0 4px rgba(18,183,106,.22); }
+  .dot.off { background:var(--red); box-shadow:0 0 0 4px rgba(240,68,56,.18); }
+  main { max-width:720px; margin:-16px auto 0; padding:0 14px 14px; position:relative; z-index:2; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:20px;
+    padding:18px; margin-bottom:14px; box-shadow:0 8px 24px rgba(30,155,240,.10); }
+  .card h2 { margin:0 0 12px; font-size:17px; display:flex; align-items:center; gap:8px; }
+  .card h2::before { content:""; width:5px; height:18px; border-radius:3px;
+    background:linear-gradient(180deg,var(--blue),var(--pink)); flex:none; }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 6px; font-weight:600; }
+  input, textarea, select { width:100%; background:#f7fcff; color:var(--ink); font-size:16px;
+    border:1.5px solid var(--line); border-radius:12px; padding:11px 12px; outline:none; }
+  input:focus, textarea:focus, select:focus { border-color:var(--blue);
+    box-shadow:0 0 0 4px rgba(30,155,240,.15); background:#fff; }
+  textarea { min-height:64px; word-break:break-all; }
+  button { background:linear-gradient(135deg,#35b6ff,var(--blue-d)); color:#fff; font-size:15px;
+    font-weight:600; padding:11px 18px; border:none; border-radius:999px; cursor:pointer;
+    box-shadow:0 5px 14px rgba(30,155,240,.32); }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.45; box-shadow:none; }
+  button.ghost { background:var(--sky); color:var(--blue-d); box-shadow:none;
+    border:1.5px solid var(--line); }
+  button.danger { background:linear-gradient(135deg,#ff8a7a,#e5484d);
+    box-shadow:0 5px 14px rgba(229,72,77,.3); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .row input { flex:1; min-width:0; }
-  .hint { font-size:12px; color:#93a3c4; margin-top:8px; line-height:1.6; }
-  .err { display:none; background:#4a1f24; border:1px solid #8a3540; color:#ffd7db;
-         border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:14px; }
+  .hint { font-size:12.5px; color:var(--muted); margin-top:9px; line-height:1.65; }
+  .warn { background:#fff8e6; border:1.5px solid #ffd98a; color:#7a5200;
+    border-radius:16px; padding:12px 14px; margin-bottom:14px; font-size:14px; line-height:1.7; }
+  .err { display:none; background:#fff1f0; border:1.5px solid #ffb3ab; color:#b42318;
+    border-radius:16px; padding:11px 14px; margin-bottom:14px; font-size:14px;
+    word-break:break-all; line-height:1.6; }
+  .ok { display:none; background:#e9fbf2; border:1.5px solid #8fe3b8; color:#067647;
+    border-radius:16px; padding:11px 14px; margin-bottom:14px; font-size:14px;
+    word-break:break-all; line-height:1.7; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px;
+    word-break:break-all; }
+  .avatar { border-radius:50%; flex:none; box-shadow:0 3px 10px rgba(23,58,94,.18);
+    background:#fff; }
+  .addr-chip { display:inline-flex; align-items:center; gap:8px; max-width:100%;
+    background:#f2faff; border:1.5px solid var(--line); border-radius:999px;
+    padding:4px 6px 4px 4px; vertical-align:middle; }
+  .addr-text { color:var(--ink); font-weight:600; white-space:nowrap; }
+  .copy-btn { background:#fff; color:var(--blue-d); border:1.5px solid var(--line);
+    box-shadow:none; width:28px; height:28px; padding:0; font-size:14px; line-height:1;
+    display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .badge { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px;
+    font-weight:700; white-space:nowrap; }
+  .badge.active { background:#dcfae6; color:#067647; }
+  .badge.candidate { background:#e0f2fe; color:#026aa2; }
+  .badge.staking { background:#fef0c7; color:#b54708; }
+  .badge.unbonding { background:#f4ebff; color:#6941c6; }
+  .badge.jailed { background:#fee4e2; color:#b42318; }
+  .badge.none { background:#eaecf0; color:#475467; }
+  .stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .stat { background:linear-gradient(160deg,#f2faff,#e8f6ff); border:1.5px solid var(--line);
+    border-radius:16px; padding:13px; }
+  .stat .k { font-size:12px; color:var(--muted); font-weight:600; }
+  .stat .v { font-size:20px; font-weight:800; margin-top:5px; word-break:break-all;
+    color:var(--ink); }
+  .stat .v small { font-size:12px; color:var(--muted); font-weight:500; }
+  .stat.accent { background:linear-gradient(135deg,#35b6ff,#1e9bf0); border:none; }
+  .stat.accent .k, .stat.accent .v, .stat.accent .v small { color:#fff; }
+  .balance { font-size:34px; font-weight:800; letter-spacing:.5px; }
+  .balance small { font-size:15px; color:var(--muted); font-weight:500; }
   table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid #273354;
-           vertical-align:top; word-break:break-all; }
-  th { color:#93a3c4; font-weight:500; white-space:nowrap; }
+  th, td { text-align:left; padding:9px 7px; border-bottom:1px solid #eaf5fd;
+    vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; white-space:nowrap; font-size:12px; }
   tr.block-row { cursor:pointer; }
-  tr.block-row:active { background:#1f2c4d; }
-  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
-  .tag { display:inline-block; background:#23406e; border-radius:6px; padding:1px 7px;
-         font-size:12px; }
+  tr.block-row:active { background:#f2faff; }
+  .tag { display:inline-block; background:var(--sky); color:var(--blue-d); border-radius:999px;
+    padding:2px 11px; font-size:12px; font-weight:700; }
+  .kv { font-size:13.5px; line-height:2; word-break:break-all; }
+  .kv b { color:var(--muted); font-weight:600; display:inline-block; min-width:88px; }
+  .qr-box { text-align:center; padding:14px 0 4px; }
+  .qr-box .qr { border:1.5px solid var(--line); border-radius:16px; padding:6px;
+    background:#fff; box-shadow:0 6px 18px rgba(30,155,240,.12); }
+  .val-item { display:flex; align-items:center; gap:10px; padding:10px 4px;
+    border-bottom:1px solid #eaf5fd; }
+  .val-item:last-child { border-bottom:none; }
+  .val-item .grow { flex:1; min-width:0; }
+  .val-item .name { font-weight:700; font-size:15px; }
+  .val-item .sub { font-size:12px; color:var(--muted); margin-top:2px; line-height:1.55; }
+  footer { text-align:center; color:var(--muted); font-size:12px; padding:8px 16px 32px;
+    line-height:1.8; }
+  a { color:var(--blue-d); font-weight:600; text-decoration:none; }
   #detail { display:none; }
-  .kv { font-size:13px; line-height:1.9; word-break:break-all; }
-  .kv b { color:#93a3c4; font-weight:500; display:inline-block; min-width:86px; }
-  footer { text-align:center; color:#6d7ea3; font-size:12px; padding:10px 16px 28px;
-           line-height:1.7; }
-  a { color:#7fa8f0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>🔍 MK 链区块浏览器</h1>
-  <p>MAPK Mainnet Public Chain · 测试网（mapk-testnet-1）· 2 秒出块 · 每块 5 MK</p>
+  <h1>MK 链区块浏览器</h1>
+  <p>MAPK Mainnet Public Chain · 2 秒出块 · 每块 5 MK · 抗量子双签</p>
+  <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
   <div class="err" id="err"></div>
@@ -57,18 +129,16 @@
   <section class="card">
     <h2>节点 API 地址</h2>
     <div class="row">
-      <input id="api" inputmode="url" placeholder="http://127.0.0.1:27656">
+      <input id="api" inputmode="url" placeholder="https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev">
       <button id="saveApi">连接</button>
     </div>
-    <div class="hint">默认连本机节点 <span class="mono">http://127.0.0.1:27656</span>（本地起 4 节点后可用）。
-      如果你是在 mapk.love 上远程打开本页，需要把这里改成你节点的公网 API 地址
-      （节点 API 无鉴权，仅测试网使用；公网暴露请走 HTTPS 反向代理并自行限流）。</div>
+    <div class="hint">默认连主网公开节点，每 2 秒自动刷新。节点短暂离线（约每 40 分钟重启一次）时页面会保留上次数据并自动重连。</div>
   </section>
 
   <section class="card">
     <h2>链状态 <span class="tag" id="liveTag">连接中…</span></h2>
-    <div class="grid">
-      <div class="stat"><div class="k">最新高度</div><div class="v" id="height">-</div></div>
+    <div class="stat-grid">
+      <div class="stat accent"><div class="k">最新高度</div><div class="v" id="height">-</div></div>
       <div class="stat"><div class="k">累计发行</div><div class="v" id="issued">-</div></div>
       <div class="stat"><div class="k">累计销毁</div><div class="v" id="burned">-</div></div>
       <div class="stat"><div class="k">验证者</div><div class="v" id="validators">-</div></div>
@@ -103,26 +173,160 @@
 
   <section class="card">
     <h2>验证者</h2>
-    <div style="overflow-x:auto">
-    <table>
-      <thead><tr><th>名称</th><th>地址</th><th>自质押</th><th>委托总额</th><th>总权重</th><th>委托人数</th><th>佣金</th><th>余额</th><th>状态</th></tr></thead>
-      <tbody id="valRows"><tr><td colspan="4">加载中…</td></tr></tbody>
-    </table>
-    </div>
+    <div id="valList"><div class="hint">加载中…</div></div>
     <div class="hint" id="quorumHint"></div>
   </section>
 </main>
 <footer>
-  测试网浏览器，数据来自你连接的节点 API，每 2 秒自动刷新。<br>
-  MK 测试网未经审计、不可上主网；测试币无价值。钱包：<a href="mk-wallet.html">mk-wallet.html</a>
-签名：Ed25519 + ML-DSA-44 混合双签（抗量子）。<br>
+  MK 主网浏览器，数据来自公开节点 API，每 2 秒自动刷新。<br>
+  早期网络未经第三方审计。钱包：<a href="mk-wallet.html">mk-wallet.html</a> ·
+  签名：Ed25519 + ML-DSA-44 混合双签（抗量子）
 </footer>
+<script>
+// MK UI helpers: identicon avatar, short address, QR code (byte mode, ECC M, v1-6)
+'use strict';
+const MKUI = (() => {
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const shortAddr = (a, head=10, tail=6) => !a ? '-' : (a.length > head+tail+1 ? a.slice(0,head)+'…'+a.slice(-tail) : a);
+  function hash32(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619);} return h>>>0; }
+  // Deterministic gradient identicon: 5x5 mirrored cells + halo ring, hues from address
+  function avatarSVG(addr, size=44){
+    const seed = String(addr||'mapk');
+    let h = hash32(seed);
+    const rnd = () => { h = Math.imul(h ^ (h>>>15), 2246822519); h ^= h>>>13; return (h>>>0)/4294967296; };
+    const hue1 = Math.floor(rnd()*360), hue2 = (hue1 + 50 + Math.floor(rnd()*90)) % 360;
+    const id = 'g' + hash32(seed).toString(36) + size;
+    let cells='';
+    for(let y=0;y<5;y++) for(let x=0;x<3;x++){
+      if(rnd() < 0.52){
+        const c = `hsl(${(hue1 + rnd()*60)|0} 85% ${52+rnd()*18}%)`;
+        cells += `<rect x="${8+x*6.4}" y="${8+y*6.4}" width="6.4" height="6.4" rx="1.6" fill="${c}"/>`;
+        if(x<2) cells += `<rect x="${8+(4-x)*6.4}" y="${8+y*6.4}" width="6.4" height="6.4" rx="1.6" fill="${c}"/>`;
+      }
+    }
+    return `<svg class="avatar" width="${size}" height="${size}" viewBox="0 0 48 48" role="img" aria-label="地址头像">`+
+      `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">`+
+      `<stop offset="0" stop-color="hsl(${hue1} 90% 88%)"/><stop offset="1" stop-color="hsl(${hue2} 90% 80%)"/></linearGradient></defs>`+
+      `<circle cx="24" cy="24" r="23" fill="url(#${id})"/>`+
+      `<ellipse cx="24" cy="10.5" rx="11" ry="3.4" fill="none" stroke="hsl(${hue1} 90% 55%)" stroke-width="2.2" opacity=".85"/>`+
+      cells + `</svg>`;
+  }
+  function addrChip(addr, opts={}){
+    if(!addr) return '-';
+    const size = opts.size || 30;
+    return `<span class="addr-chip" title="${esc(addr)}">${avatarSVG(addr,size)}`+
+      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||10, opts.tail||6))}</span>`+
+      `<button type="button" class="copy-btn" data-copy="${esc(addr)}" aria-label="复制地址">⧉</button></span>`;
+  }
+  // ---- QR encoder: byte mode, ECC level M, versions 1..6 ----
+  const GF_EXP=new Uint8Array(512), GF_LOG=new Uint8Array(256);
+  { let x=1; for(let i=0;i<255;i++){ GF_EXP[i]=x; GF_LOG[x]=i; x<<=1; if(x&0x100) x^=0x11d; }
+    for(let i=255;i<512;i++) GF_EXP[i]=GF_EXP[i-255]; }
+  const gfMul=(a,b)=> a&&b ? GF_EXP[GF_LOG[a]+GF_LOG[b]] : 0;
+  function rsGenPoly(n){ let p=[1]; for(let i=0;i<n;i++){ const q=[1,GF_EXP[i]]; const r=new Array(p.length+1).fill(0);
+    for(let j=0;j<p.length;j++) for(let k=0;k<2;k++) r[j+k]^=gfMul(p[j],q[k]); p=r; } return p; }
+  function rsEncode(data, n){ const gen=rsGenPoly(n); const res=new Array(n).fill(0);
+    for(const b of data){ const factor=b^res.shift(); res.push(0);
+      for(let i=0;i<n;i++) res[i]^=gfMul(gen[i+1],factor); } return res; }
+  // [totalCodewords, eccPerBlock, [[blocks, dataPerBlock],...]] for ECC M v1..v6
+  const QR_TABLE={1:[26,10,[[1,16]]],2:[44,16,[[1,28]]],3:[70,26,[[1,44]]],
+    4:[100,18,[[2,32]]],5:[134,24,[[2,43]]],6:[172,16,[[4,27]]]};
+  const ALIGN={1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34]};
+  function qrMatrix(text){
+    const bytes=[...new TextEncoder().encode(text)];
+    let version=0;
+    for(let v=1;v<=6;v++){ const cap=QR_TABLE[v][2].reduce((s,[n,d])=>s+n*d,0);
+      if(bytes.length+2<=cap){ version=v; break; } }
+    if(!version) throw new Error('内容太长，无法生成二维码');
+    const [total, eccLen, groups]=QR_TABLE[version];
+    const dataCap=groups.reduce((s,[n,d])=>s+n*d,0);
+    const bits=[];
+    const push=(val,len)=>{ for(let i=len-1;i>=0;i--) bits.push((val>>>i)&1); };
+    push(0b0100,4); push(bytes.length,8);
+    bytes.forEach(b=>push(b,8));
+    push(0,Math.min(4,dataCap*8-bits.length));
+    while(bits.length%8) bits.push(0);
+    const data=[]; for(let i=0;i<bits.length;i+=8){ let b=0; for(let j=0;j<8;j++) b=(b<<1)|bits[i+j]; data.push(b); }
+    for(let pad=0xec; data.length<dataCap; pad^=0xec^0x11) data.push(pad);
+    // split blocks, ecc, interleave
+    const blocks=[]; let off=0;
+    for(const [n,d] of groups) for(let i=0;i<n;i++){ const blk=data.slice(off,off+d); off+=d;
+      blocks.push({data:blk, ecc:rsEncode(blk,eccLen)}); }
+    const codewords=[];
+    const maxD=Math.max(...blocks.map(b=>b.data.length));
+    for(let i=0;i<maxD;i++) for(const b of blocks) if(i<b.data.length) codewords.push(b.data[i]);
+    for(let i=0;i<eccLen;i++) for(const b of blocks) codewords.push(b.ecc[i]);
+    const size=17+4*version;
+    const m=Array.from({length:size},()=>new Array(size).fill(null));
+    const set=(x,y,v)=>{ if(x>=0&&x<size&&y>=0&&y<size) m[y][x]=v; };
+    const finder=(cx,cy)=>{ for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){
+      const d=Math.max(Math.abs(dx),Math.abs(dy));
+      set(cx+dx,cy+dy, d!==2&&d!==4?1:0); } };
+    finder(3,3); finder(size-4,3); finder(3,size-4);
+    for(let i=0;i<size;i++){ if(m[6][i]===null) m[6][i]=i%2?0:1; if(m[i][6]===null) m[i][6]=i%2?0:1; }
+    const align=ALIGN[version];
+    for(const cy of align) for(const cx of align){
+      if((cx===6&&cy===6)||(cx===6&&cy===size-7)||(cx===size-7&&cy===6)) continue;
+      for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++)
+        set(cx+dx,cy+dy, Math.max(Math.abs(dx),Math.abs(dy))!==1?1:0);
+    }
+    // reserve format info areas
+    for(let i=0;i<9;i++){ if(m[8][i]===null)m[8][i]=0; if(m[i][8]===null)m[i][8]=0; }
+    for(let i=0;i<8;i++){ if(m[8][size-1-i]===null)m[8][size-1-i]=0; if(m[size-1-i][8]===null)m[size-1-i][8]=0; }
+    m[size-8][8]=1; // dark module
+    // data placement, mask 0 (checkerboard) applied on the fly
+    const dataBits=[]; codewords.forEach(b=>{ for(let i=7;i>=0;i--) dataBits.push((b>>>i)&1); });
+    let bi=0, upward=true;
+    for(let col=size-1; col>0; col-=2){
+      if(col===6) col=5;
+      for(let row=0; row<size; row++){
+        const y=upward? size-1-row : row;
+        for(const x of [col,col-1]){
+          if(m[y][x]!==null) continue;
+          let bit= bi<dataBits.length ? dataBits[bi++] : 0;
+          if((x+y)%2===0) bit^=1; // mask 0
+          m[y][x]=bit;
+        }
+      }
+      upward=!upward;
+    }
+    // format info: ECC M = 00, mask 0 => data bits 00000, BCH(15,5) gen 0x537, mask 0x5412
+    let fmt=0; { let d=0; let rem=d;
+      for(let i=0;i<10;i++) rem=(rem<<1)^(((rem>>>9)&1)?0x537:0);
+      fmt=((d<<10)| (rem&0x3ff)) ^ 0x5412; }
+    const fbit=i=>(fmt>>>i)&1;
+    const pos1=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    pos1.forEach(([x,y],i)=>{ m[y][x]=fbit(14-i); });
+    for(let i=0;i<7;i++) m[size-1-i][8]=fbit(14-i);
+    for(let i=0;i<8;i++) m[8][size-8+i]=fbit(7-i);
+    m[size-8][8]=1;
+    return m;
+  }
+  function qrSVG(text, px=168){
+    const m=qrMatrix(text), n=m.length, quiet=2, total=n+quiet*2;
+    let path='';
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(m[y][x]) path+=`M${x+quiet} ${y+quiet}h1v1h-1z`;
+    return `<svg class="qr" width="${px}" height="${px}" viewBox="0 0 ${total} ${total}" role="img" aria-label="收款二维码">`+
+      `<rect width="${total}" height="${total}" fill="#fff"/><path d="${path}" fill="#123a63"/></svg>`;
+  }
+  // global copy-button handler (event delegation)
+  document.addEventListener('click', async e=>{
+    const btn=e.target.closest('[data-copy]'); if(!btn) return;
+    try{ await navigator.clipboard.writeText(btn.dataset.copy);
+      const old=btn.textContent; btn.textContent='✓'; setTimeout(()=>btn.textContent=old,1200);
+    }catch(_){ /* clipboard unavailable */ }
+  });
+  return { esc, shortAddr, avatarSVG, addrChip, qrSVG, qrMatrix };
+})();
+</script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
 const short = (s, n=10) => !s ? '-' : (s.length > n*2+1 ? s.slice(0,n)+'…'+s.slice(-6) : s);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let apiBase = localStorage.getItem('mk_api_base') || 'http://127.0.0.1:27656';
+let apiBase = localStorage.getItem('mk_api_base') || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
+if (/127\.0\.0\.1|localhost/.test(apiBase) && !/127\.0\.0\.1|localhost/.test(location.hostname))
+  apiBase = 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
 $('api').value = apiBase;
 
 async function api(path) {
@@ -143,6 +347,8 @@ async function refresh() {
     ]);
     showErr('');
     $('liveTag').textContent = '已连接 · ' + (status.node || '');
+    $('chainDot').className = 'dot on';
+    $('chainPill').textContent = (status.chain_id || 'mapk-mainnet-1') + ' · 高度 ' + status.height + ' · 验证者 ' + status.validators;
     $('height').textContent = status.height;
     $('issued').innerHTML = esc(status.total_issued_mk) + ' <small>MK</small>';
     $('burned').innerHTML = esc(status.total_burned_mk) + ' <small>MK</small>';
@@ -154,7 +360,7 @@ async function refresh() {
     $('blockRows').innerHTML = blocks.blocks.length ? blocks.blocks.map(b => `
       <tr class="block-row" data-height="${b.height}">
         <td><b>${b.height}</b></td>
-        <td>${esc(b.proposer_name || short(b.proposer,6))}</td>
+        <td>${b.proposer_name ? '<b>'+esc(b.proposer_name)+'</b><br>' : ''}${MKUI.addrChip(b.proposer,{size:22,head:8,tail:5})}</td>
         <td>${esc(b.reward_mk)} MK</td>
         <td>${b.tx_count}</td>
         <td>${b.vote_count}</td>
@@ -165,33 +371,33 @@ async function refresh() {
       tr.addEventListener('click', () => showBlock(+tr.dataset.height)));
 
     const statusTxt = {active:'活跃', candidate:'候选等待', staking:'质押未达门槛', unbonding:'解绑中', jailed:'监禁中'};
-    const row = v => `
-      <tr><td>${esc(v.name || '-')}</td>
-          <td class="mono" title="${esc(v.address)}">${short(v.address,10)}</td>
-          <td>${esc(v.stake_mk)} MK</td>
-          <td>${esc(v.delegated_total_mk || '0')} MK</td>
-          <td>${esc(v.total_weight_mk || v.stake_mk)} MK</td>
-          <td>${v.delegator_count || 0}</td>
-          <td>${((v.commission_bps ?? 1000) / 100)}%${v.commission_effective_height ? '（→' + (v.pending_commission_bps / 100) + '% @' + v.commission_effective_height + '）' : ''}</td>
-          <td>${esc(v.balance_mk)} MK</td>
-          <td>${statusTxt[v.status] || esc(v.status || '')}${v.jail_end_height ? '（至高度 ' + v.jail_end_height + '）' : ''}${v.unbond_end_height ? '（至高度 ' + v.unbond_end_height + '）' : ''}${v.tombstoned ? ' · 已除名' : ''}${v.total_slashed_mk && v.total_slashed_mk !== '0' ? ' · 已罚没 ' + esc(v.total_slashed_mk) + ' MK' : ''}</td></tr>`;
-    $('valRows').innerHTML =
-      vals.validators.map(row).join('') +
-      (vals.candidates || []).map(row).join('') +
-      (vals.jailed || []).map(row).join('') +
-      (vals.unbonding || []).map(row).join('');
+    const allVals = [...vals.validators, ...(vals.candidates||[]), ...(vals.jailed||[]), ...(vals.unbonding||[])];
+    $('valList').innerHTML = allVals.length ? allVals.map(v =>
+      '<div class="val-item">' + MKUI.avatarSVG(v.address, 44) +
+      '<div class="grow"><div class="name">' + esc(v.name || '未命名验证者') +
+      ' <span class="badge ' + esc(v.status || 'none') + '">' + (statusTxt[v.status] || esc(v.status || '')) + '</span>' +
+      (v.tombstoned ? ' <span class="badge jailed">已除名</span>' : '') + '</div>' +
+      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:10, tail:6}) + '</div>' +
+      '<div class="sub">总权重 ' + esc(v.total_weight_mk || v.stake_mk) + ' MK · 自质押 ' + esc(v.stake_mk) +
+      ' · 委托 ' + esc(v.delegated_total_mk || '0') + ' MK（' + (v.delegator_count||0) + ' 人）· 佣金 ' +
+      ((v.commission_bps ?? 1000)/100) + '% · 余额 ' + esc(v.balance_mk) + ' MK' +
+      (v.jail_end_height ? ' · 监禁至高度 ' + v.jail_end_height : '') +
+      (v.unbond_end_height ? ' · 解绑至高度 ' + v.unbond_end_height : '') +
+      (v.total_slashed_mk && v.total_slashed_mk !== '0' ? ' · 已罚没 ' + esc(v.total_slashed_mk) + ' MK' : '') +
+      '</div></div></div>').join('') : '<div class="hint">暂无验证者。</div>';
     const pending = (vals.pending_valsets || []).map(p =>
       `高度 ${p.effective_height} 起验证者变为 ${p.validators} 名`).join('；');
     $('quorumHint').textContent =
-      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 105}，自质押门槛 ${vals.min_stake_mk || '12000'} MK，按总权重=自质押+委托排序），全网委托总额 ${vals.total_delegated_mk || '0'} MK，` +
+      `活跃验证者 ${vals.count} 名（上限 ${vals.max_validators || 14}，自质押门槛 ${vals.min_stake_mk || '12000'} MK，按总权重=自质押+委托排序），全网委托总额 ${vals.total_delegated_mk || '0'} MK，` +
       `区块确认需要 ${vals.quorum_needed} 票（2/3 以上）。` +
       `集变更延迟 ${vals.valset_delay_blocks || 10} 块生效，解绑期 ${vals.unbonding_blocks || 302400} 块。` +
       (vals.slashing ? `双签罚没质押 ${(vals.slashing.double_sign_bps||500)/100}%，累计罚没 ${esc(vals.total_slashed_mk || '0')} MK；离线窗口 ${vals.slashing.downtime_window_blocks} 块错过 >${(vals.slashing.downtime_miss_threshold_bps||5000)/100}% 监禁 ${vals.slashing.jail_blocks} 块。` : '') +
       (pending ? '待生效：' + pending + '。' : '');
   } catch (e) {
     $('liveTag').textContent = '未连接';
-    showErr('连不上节点 API（' + apiBase + '）：' + e.message +
-      '。请确认节点已启动、API 地址正确；远程打开时需改成节点公网地址。');
+    $('chainDot').className = 'dot off';
+    $('chainPill').textContent = '主网节点暂时离线，等待重启…';
+    showErr('主网节点暂时连不上（可能正在重启，守护会自动拉起），页面每 2 秒自动重试，数据不会丢。');
   }
 }
 
@@ -210,7 +416,7 @@ async function showBlock(height) {
         <b>高度</b>${b.height}（轮次 ${b.round}）<br>
         <b>哈希</b><span class="mono">${esc(b.hash)}</span><br>
         <b>父哈希</b><span class="mono">${esc(b.prev_hash)}</span><br>
-        <b>提议者</b>${esc(b.proposer_name || '')} <span class="mono">${esc(b.proposer)}</span><br>
+        <b>提议者</b>${esc(b.proposer_name || '')} ${MKUI.addrChip(b.proposer,{size:24,head:10,tail:6})}<br>
         <b>奖励</b>${esc(b.reward_mk)} MK　<b style="min-width:0">投票</b>${d.vote_count} 票<br>
         <b>时间</b>${new Date(b.timestamp_unix*1000).toLocaleString()}
       </div>
@@ -224,7 +430,7 @@ async function showBlock(height) {
 
 $('closeDetail').addEventListener('click', () => $('detail').style.display = 'none');
 $('saveApi').addEventListener('click', () => {
-  apiBase = $('api').value.trim() || 'http://127.0.0.1:27656';
+  apiBase = $('api').value.trim() || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
   localStorage.setItem('mk_api_base', apiBase);
   refresh();
 });
@@ -235,15 +441,20 @@ $('doSearch').addEventListener('click', async () => {
     if (/^\d+$/.test(q)) { await showBlock(+q); return; }
     const a = await api('/account?address=' + encodeURIComponent(q));
     $('searchResult').innerHTML =
-      `<b>地址</b><span class="mono">${esc(a.address)}</span><br>` +
-      `<b>余额</b>${esc(a.balance_mk)} MK（${a.balance_umk} umk）<br>` +
-      `<b>nonce</b>${a.nonce}（已发交易数）<br>` +
-      `<b>质押</b>${esc(a.stake_mk || '0')} MK（${esc(a.validator_status || 'none')}）` +
-      (a.commission_bps !== undefined ? ' · 佣金 ' + (a.commission_bps / 100) + '%' : '') + '<br>' +
-      `<b>委托</b>共 ${esc(a.total_delegated_mk || '0')} MK` +
-      ((a.delegations || []).map(d => '；' + esc(d.validator_name || d.validator.slice(0, 12)) +
-        ' ' + esc(d.amount_mk) + ' MK（可领取 ' + esc(d.reward_mk) + '）').join('')) + '<br>' +
-      `<b>可领取收益</b>${esc(a.claimable_reward_mk || '0')} MK`;
+      '<div class="row" style="gap:12px;margin:6px 0 12px">' + MKUI.avatarSVG(a.address, 48) +
+      '<div>' + MKUI.addrChip(a.address, {size:30, head:12, tail:8}) +
+      ' <span class="badge ' + esc(a.validator_status || 'none') + '">' +
+      ({none:'未质押',staking:'质押未达门槛',candidate:'候选验证者',active:'活跃验证者',unbonding:'解绑中',jailed:'监禁中'}[a.validator_status] || esc(a.validator_status || '')) + '</span></div></div>' +
+      '<div class="stat-grid">' +
+      '<div class="stat accent"><div class="k">余额</div><div class="v">' + esc(a.balance_mk) + ' <small>MK</small></div></div>' +
+      '<div class="stat"><div class="k">质押</div><div class="v">' + esc(a.stake_mk || '0') + ' <small>MK</small></div></div>' +
+      '<div class="stat"><div class="k">委托中</div><div class="v">' + esc(a.total_delegated_mk || '0') + ' <small>MK</small></div></div>' +
+      '<div class="stat"><div class="k">可领取收益</div><div class="v">' + esc(a.claimable_reward_mk || '0') + ' <small>MK</small></div></div></div>' +
+      '<div class="kv" style="margin-top:10px"><b>nonce</b>' + a.nonce + '（已发交易数）' +
+      (a.commission_bps !== undefined ? '<br><b>佣金</b>' + (a.commission_bps / 100) + '%' : '') +
+      ((a.delegations || []).length ? '<br><b>委托明细</b>' + a.delegations.map(d =>
+        esc(d.validator_name || d.validator.slice(0, 12)) + ' ' + esc(d.amount_mk) +
+        ' MK（可领取 ' + esc(d.reward_mk) + '）').join('；') : '') + '</div>';
   } catch (e) { showErr('查询失败：' + e.message); }
 });
 
