@@ -124,7 +124,7 @@
   <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网已上线但处于实验性运行，当前 4 个验证者同机部署，主机故障会导致全网暂停，可能停机重启；未经第三方审计，无稳定公开 RPC。验证者上限 14 个、当前实际 4 个，同机容错不成立，<b>不要存放大额资产</b>。
+  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
     私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
     但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
   <div class="err" id="err"></div>
@@ -217,10 +217,36 @@
   
 
   
-<section class="card">
-    <h2>质押与委托</h2>
-    <div class="hint" style="margin:0 0 12px">成为验证者（12,000 MK 门槛）、委托质押、领取收益、退出解绑，都搬到质押子站了，同一个钱包私钥导入即可，签名仍只在本机浏览器。</div>
-    <div class="row"><a href="https://stake.mapk.love"><button type="button">前往 stake.mapk.love 质押中心</button></a></div>
+<section class="card" id="delegateCard">
+    <h2>委托质押（散户也能赚）</h2>
+    <div class="hint">不用自己跑节点：把 MK 委托给验证者（最低 1 MK），分享其出块收益。
+      验证者先扣佣金（默认 10%），剩余按份额分配，收益记为可领取，点「领取收益」到账。
+      <b>风险：验证者双签被罚 5% 时，委托额同比例被罚；取消委托有解绑期（默认 7 天）无收益；
+      佣金可调整（延迟 100 块生效）。</b></div>
+    <div id="valList"></div>
+    <label>选择验证者</label>
+    <select id="delValidator" style="width:100%;padding:10px;border-radius:8px"></select>
+    <div class="hint" id="delEstimate">连接节点后显示预估年化（粗算，不保证收益）。</div>
+    <label>委托 / 取消委托金额（MK）</label>
+    <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
+    <label>手续费（MK，已自动填最低 0.01）</label>
+    <input id="delFee" inputmode="decimal" value="0.01">
+    <div class="row" style="margin-top:12px;flex-wrap:wrap">
+      <button id="delegateBtn">委托</button>
+      <button id="undelegateBtn" class="danger">取消委托（解绑）</button>
+      <button id="claimBtn">领取全部收益</button>
+    </div>
+    <label>转委托到（从上面选中的验证者转出，不经解绑期；转入后冷却 7 天内不能再从目标转出）</label>
+    <select id="redelValidator" style="width:100%;padding:10px;border-radius:8px"></select>
+    <div class="row" style="margin-top:8px"><button id="redelegateBtn" class="ghost">转委托（金额用上面填的）</button></div>
+    <label>自动复投（对上面选中的验证者：收益达阈值默认 1 MK 时自动转为新增委托）</label>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button id="autoCompoundOnBtn" class="ghost">开启自动复投</button>
+      <button id="autoCompoundOffBtn" class="ghost">关闭自动复投</button>
+    </div>
+    <div class="hint" id="delInfo"></div>
+    <div id="delResult" class="hint" style="font-size:13px"></div>
+        <div class="hint" style="margin-top:12px">想自己跑节点成为验证者？前往 <a href="https://stake.mapk.love">stake.mapk.love</a> 质押中心。</div>
   </section>
 </main>
 <footer>
@@ -232,7 +258,7 @@
 'use strict';
 const MKUI = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const shortAddr = (a, head=10, tail=6) => !a ? '-' : (a.length > head+tail+1 ? a.slice(0,head)+'…'+a.slice(-tail) : a);
+  const shortAddr = (a, head=8, tail=6) => !a ? '-' : (a.length > head+tail+4 ? a.slice(0,head)+'****'+a.slice(-tail) : a);
   function hash32(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619);} return h>>>0; }
   // Deterministic gradient identicon: 5x5 mirrored cells + halo ring, hues from address
   function avatarSVG(addr, size=44){
@@ -260,7 +286,7 @@ const MKUI = (() => {
     if(!addr) return '-';
     const size = opts.size || 30;
     return `<span class="addr-chip" title="${esc(addr)}">${avatarSVG(addr,size)}`+
-      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||10, opts.tail||6))}</span>`+
+      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||8, opts.tail||6))}</span>`+
       `<button type="button" class="copy-btn" data-copy="${esc(addr)}" aria-label="复制地址">⧉</button></span>`;
   }
   // ---- QR encoder: byte mode, ECC level M, versions 1..6 ----
@@ -695,9 +721,9 @@ async function refreshBalance() {
 
 function setWallet(newKp, note) {
   kp = newKp;
-  $('address').textContent = kp.address;
+  $('address').textContent = MKUI.shortAddr(kp.address); $('address').title = kp.address;
   $('walletAvatar').innerHTML = MKUI.avatarSVG(kp.address, 56);
-  $('addressChip').innerHTML = MKUI.addrChip(kp.address, {size:34, head:12, tail:8});
+  $('addressChip').innerHTML = MKUI.addrChip(kp.address, {size:34, head:8, tail:6});
   $('qrImg').innerHTML = MKUI.qrSVG(kp.address, 176);
   $('walletCard').style.display = 'block';
   $('sendCard').style.display = 'block';
@@ -738,7 +764,7 @@ $('copyKey').addEventListener('click', async () => {
 $('copyAddr').addEventListener('click', async () => {
   if (!kp) return;
   await navigator.clipboard.writeText(kp.address);
-  showOk('地址已复制：<span class="mono">' + kp.address + '</span>');
+  showOk('地址已复制：<span class="mono">' + MKUI.shortAddr(kp.address) + '</span>');
 });
 $('copyValInfo').addEventListener('click', async () => {
   if (!kp) return;
@@ -853,5 +879,96 @@ async function submitAndWait(tx, resultEl) {
 })();
 </script>
 
+<script>
+// 委托质押：验证者列表、预估年化与操作
+let delValidators = [];
+async function refreshValidators() {
+  try {
+    const [vals, status] = await Promise.all([api('/validators'), api('/status')]);
+    const all = [...(vals.validators || []), ...(vals.candidates || [])]
+      .filter(v => Number(v.stake_mk) >= 12000);
+    delValidators = all;
+    const sel = document.getElementById('delValidator');
+    const cur = sel.value;
+    sel.innerHTML = all.map(v =>
+      '<option value="' + v.address + '">' + (v.name || v.address.slice(0, 12)) +
+      ' · 总权重 ' + v.total_weight_mk + ' MK · 委托 ' + v.delegated_total_mk +
+      ' MK（' + v.delegator_count + '人）· 佣金 ' + (v.commission_bps / 100) + '% · ' + v.status + '</option>').join('');
+    if (cur && all.some(v => v.address === cur)) sel.value = cur;
+    const sel2 = document.getElementById('redelValidator');
+    if (sel2) {
+      const cur2 = sel2.value;
+      sel2.innerHTML = sel.innerHTML;
+      if (cur2 && all.some(v => v.address === cur2)) sel2.value = cur2;
+    }
+    const stTxt = {active:'活跃', candidate:'候选', staking:'未达门槛', unbonding:'解绑中', jailed:'监禁中'};
+    document.getElementById('valList').innerHTML = all.length ? all.map(v =>
+      '<div class="val-item">' + MKUI.avatarSVG(v.address, 40) +
+      '<div class="grow"><div class="name">' + MKUI.esc(v.name || '未命名验证者') +
+      ' <span class="badge ' + MKUI.esc(v.status) + '">' + (stTxt[v.status] || MKUI.esc(v.status)) + '</span></div>' +
+      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:8, tail:6}) + '</div>' +
+      '<div class="sub">总权重 ' + MKUI.esc(v.total_weight_mk) + ' MK · 自质押 ' + MKUI.esc(v.stake_mk) +
+      ' · 委托 ' + MKUI.esc(v.delegated_total_mk) + ' MK（' + v.delegator_count + ' 人）· 佣金 ' +
+      (v.commission_bps / 100) + '%</div></div></div>').join('')
+      : '<div class="hint">暂无可委托的验证者。</div>';
+    updateEstimate(status);
+  } catch (e) { /* 未连接时静默 */ }
+}
+function updateEstimate(status) {
+  const sel = document.getElementById('delValidator');
+  const v = delValidators.find(x => x.address === sel.value);
+  const el = document.getElementById('delEstimate');
+  if (!v) { el.textContent = '暂无可委托的验证者（自质押需 ≥12,000 MK）。'; return; }
+  const nVal = Math.max(1, (status && status.validators) || delValidators.length || 1);
+  // 粗算：年出块奖励总额 / 活跃验证者数（轮流提议均分，忽略手续费与减产）
+  const annualPerVal = 15768000 * 5 / nVal;
+  const weight = Number(v.total_weight_mk) || 12000;
+  const apr = annualPerVal * (1 - v.commission_bps / 10000) / weight * 100;
+  el.textContent = '预估年化约 ' + apr.toFixed(2) + '%（按当前 ' + nVal +
+    ' 名活跃验证者、总权重 ' + v.total_weight_mk + ' MK、佣金 ' + (v.commission_bps / 100) +
+    '% 粗算，未计手续费收入；实际随权重/验证者数/在线率变化，不保证收益，罚没风险自担）。';
+}
+document.getElementById('delValidator').addEventListener('change', () => refreshValidators());
+async function delAction(kind) {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  showErr(''); showOk('');
+  const validator = document.getElementById('delValidator').value;
+  let amountUMK = 0, feeUMK;
+  try {
+    feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
+    if (kind === 'delegate' || kind === 'undelegate' || kind === 'redelegate')
+      amountUMK = parseMK(document.getElementById('delAmount').value);
+  } catch (e) { showErr(e.message); return; }
+  if (feeUMK < 10000) { showErr('手续费最低 0.01 MK'); return; }
+  if (kind === 'delegate' && amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
+  if (kind === 'undelegate' && amountUMK <= 0) { showErr('取消委托金额必须大于 0'); return; }
+  const dstValidator = document.getElementById('redelValidator').value;
+  if (kind === 'redelegate') {
+    if (amountUMK < 1000000) { showErr('转委托最低 1 MK（全额转走请用 CLI）'); return; }
+    if (!dstValidator || dstValidator === validator) { showErr('转委托目标不能与源验证者相同'); return; }
+    if (!confirm('确认转委托？不经解绑期立即生效；转入后冷却期（默认 7 天）内不能再从目标验证者转出。')) return;
+  }
+  if (kind === 'undelegate' && !confirm('确认取消委托？进入解绑期（默认 7 天）无收益，期满回到可用余额。')) return;
+  try {
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    let tx;
+    if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else if (kind === 'redelegate') tx = await MKCrypto.signRedelegateTx(kp, validator, dstValidator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
+    else if (kind === 'autoCompoundOn' || kind === 'autoCompoundOff')
+      tx = await MKCrypto.signSetAutoCompoundTx(kp, validator, kind === 'autoCompoundOn', feeUMK, acct.nonce, await fetchChainId());
+    else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce, await fetchChainId());
+    await submitAndWait(tx, document.getElementById('delResult'));
+    refreshValidators();
+  } catch (e) { showErr('操作失败：' + e.message); }
+}
+document.getElementById('delegateBtn').addEventListener('click', () => delAction('delegate'));
+document.getElementById('undelegateBtn').addEventListener('click', () => delAction('undelegate'));
+document.getElementById('redelegateBtn').addEventListener('click', () => delAction('redelegate'));
+document.getElementById('claimBtn').addEventListener('click', () => delAction('claim'));
+document.getElementById('autoCompoundOnBtn').addEventListener('click', () => delAction('autoCompoundOn'));
+document.getElementById('autoCompoundOffBtn').addEventListener('click', () => delAction('autoCompoundOff'));
+refreshValidators();
+</script>
 </body>
 </html>

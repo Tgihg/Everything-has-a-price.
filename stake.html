@@ -124,7 +124,7 @@
   <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网已上线但处于实验性运行，当前 4 个验证者同机部署，主机故障会导致全网暂停，可能停机重启；未经第三方审计，无稳定公开 RPC。验证者上限 14 个、当前实际 4 个，同机容错不成立，<b>不要存放大额资产</b>。
+  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
     私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
     但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
   <div class="err" id="err"></div>
@@ -272,7 +272,7 @@
 'use strict';
 const MKUI = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const shortAddr = (a, head=10, tail=6) => !a ? '-' : (a.length > head+tail+1 ? a.slice(0,head)+'…'+a.slice(-tail) : a);
+  const shortAddr = (a, head=8, tail=6) => !a ? '-' : (a.length > head+tail+4 ? a.slice(0,head)+'****'+a.slice(-tail) : a);
   function hash32(str){ let h=2166136261; for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619);} return h>>>0; }
   // Deterministic gradient identicon: 5x5 mirrored cells + halo ring, hues from address
   function avatarSVG(addr, size=44){
@@ -300,7 +300,7 @@ const MKUI = (() => {
     if(!addr) return '-';
     const size = opts.size || 30;
     return `<span class="addr-chip" title="${esc(addr)}">${avatarSVG(addr,size)}`+
-      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||10, opts.tail||6))}</span>`+
+      `<span class="addr-text mono">${esc(shortAddr(addr, opts.head||8, opts.tail||6))}</span>`+
       `<button type="button" class="copy-btn" data-copy="${esc(addr)}" aria-label="复制地址">⧉</button></span>`;
   }
   // ---- QR encoder: byte mode, ECC level M, versions 1..6 ----
@@ -742,9 +742,9 @@ async function refreshBalance() {
 
 function setWallet(newKp, note) {
   kp = newKp;
-  $('address').textContent = kp.address;
+  $('address').textContent = MKUI.shortAddr(kp.address); $('address').title = kp.address;
   $('walletAvatar').innerHTML = MKUI.avatarSVG(kp.address, 56);
-  $('addressChip').innerHTML = MKUI.addrChip(kp.address, {size:34, head:12, tail:8});
+  $('addressChip').innerHTML = MKUI.addrChip(kp.address, {size:34, head:8, tail:6});
   $('qrImg').innerHTML = MKUI.qrSVG(kp.address, 176);
   $('walletCard').style.display = 'block';
   $('exportBox').style.display = 'none';
@@ -784,7 +784,7 @@ $('copyKey').addEventListener('click', async () => {
 $('copyAddr').addEventListener('click', async () => {
   if (!kp) return;
   await navigator.clipboard.writeText(kp.address);
-  showOk('地址已复制：<span class="mono">' + kp.address + '</span>');
+  showOk('地址已复制：<span class="mono">' + MKUI.shortAddr(kp.address) + '</span>');
 });
 $('copyValInfo').addEventListener('click', async () => {
   if (!kp) return;
@@ -910,7 +910,7 @@ async function refreshValidators() {
       '<div class="val-item">' + MKUI.avatarSVG(v.address, 40) +
       '<div class="grow"><div class="name">' + MKUI.esc(v.name || '未命名验证者') +
       ' <span class="badge ' + MKUI.esc(v.status) + '">' + (stTxt[v.status] || MKUI.esc(v.status)) + '</span></div>' +
-      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:10, tail:6}) + '</div>' +
+      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:8, tail:6}) + '</div>' +
       '<div class="sub">总权重 ' + MKUI.esc(v.total_weight_mk) + ' MK · 自质押 ' + MKUI.esc(v.stake_mk) +
       ' · 委托 ' + MKUI.esc(v.delegated_total_mk) + ' MK（' + v.delegator_count + ' 人）· 佣金 ' +
       (v.commission_bps / 100) + '%</div></div></div>').join('')
