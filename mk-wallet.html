@@ -336,6 +336,28 @@
     <div id="bridgeResult" class="hint" style="font-size:13px"></div>
     <div id="bridgeList"></div>
   </section>
+  <section class="card" id="bridgeReleaseCard">
+    <h2>桥释放签名（2-of-3 签名人）</h2>
+    <div class="hint">仅桥签名人使用：用当前导入钱包对释放批准消息混合双签，签名在本地生成、不上链，
+      把输出 JSON 发给中继凑满 2-of-3 后提交释放。<b>签名前核对收款人与金额，签错无法撤销。</b></div>
+    <label>批准消息（整条粘贴，或留空改填下面字段自动拼）</label>
+    <textarea id="relMessage" placeholder="mapk-mainnet-1|v2|bridge_release|lock_id|mk_recipient|amount_umk|burn_tx_hash" autocomplete="off"></textarea>
+    <label>lock_id（64 位十六进制）</label>
+    <input id="relLockId" placeholder="原锁仓 lockId" autocomplete="off">
+    <label>MK 收款人（mapk1…）</label>
+    <input id="relRecipient" placeholder="mapk1…" autocomplete="off">
+    <label>释放金额 amount_umk（整数，1 MK = 1000000）</label>
+    <input id="relAmount" inputmode="numeric" placeholder="例如 4000000">
+    <label>burn_tx_hash（0x + 64 位十六进制）</label>
+    <input id="relBurn" placeholder="0x…" autocomplete="off">
+    <div class="row" style="margin-top:12px;flex-wrap:wrap">
+      <button id="relSignBtn">用当前钱包签名</button>
+      <button id="relCopyBtn" class="ghost">复制签名 JSON</button>
+    </div>
+    <label>签名输出 JSON</label>
+    <textarea id="relOutput" readonly placeholder="签名后在这里输出 signer / sig_hex / mldsa_sig_hex"></textarea>
+    <div id="relResult" class="hint" style="font-size:13px"></div>
+  </section>
 </main>
 <footer>
   MK 主网钱包（Ed25519 + ML-DSA-44 混合双签），早期网络未经第三方审计。<br>
@@ -773,7 +795,13 @@ const MKCrypto = (() => {
       xlayer_recipient: recipient, amount_umk: amountUMK, fee_umk: feeUMK,
       nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
-  return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx, signBridgeLockTx,
+  // 桥释放批准签名，消息格式与 Go 节点 BridgeReleaseApprovalBytes 一致：
+  // <chain_id>|v2|bridge_release|lock_id(小写)|mk_recipient|amount_umk|burn_tx_hash(小写)
+  async function signBridgeReleaseApproval(kp, msg) {
+    const sigs = await signHybrid(kp, msg);
+    return { signer: kp.address, ...sigs };
+  }
+  return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx, signBridgeLockTx, signBridgeReleaseApproval,
     signDelegateTx, signUndelegateTx, signRedelegateTx, signSetAutoCompoundTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
@@ -1337,9 +1365,10 @@ async function refreshBridgeLocks() {
     const locks = r.locks || [];
     el.innerHTML = locks.length ? locks.map(l =>
       '<div class="list-item"><div class="grow"><div class="name">' + MKUI.esc(l.amount_mk) +
-      ' MK · ' + (l.status === 'released' ? '已释放核销' : (l.finalized ? '已满 100 块确认' : '确认中 ' + l.confirmations + '/100')) +
+      ' MK · ' + (l.status === 'released' ? '已释放核销 ' + MKUI.esc(l.release_amount_mk || '') + ' MK' : (l.finalized ? '已满 100 块确认' : '确认中 ' + l.confirmations + '/100')) +
       '</div><div class="sub mono">lockId ' + MKUI.esc(MKUI.shortAddr(l.lock_id, 10, 8)) +
       ' · 高度 ' + l.lock_height + ' · 接收 ' + MKUI.esc(MKUI.shortAddr(l.xlayer_recipient, 8, 6)) +
+      (l.status === 'released' ? ' · 释放高度 ' + l.released_height + ' · burn ' + MKUI.esc(MKUI.shortAddr(l.burn_tx_hash || '', 8, 6)) : '') +
       '</div></div><button type="button" class="mini-btn" data-copy="' + MKUI.esc(l.lock_id) +
       '">复制lockId</button></div>').join('')
       : '<div class="hint">你还没有桥锁仓记录。</div>';
@@ -1384,6 +1413,63 @@ document.getElementById('bridgeLockBtn').addEventListener('click', async () => {
   finally { btn.disabled = false; }
 });
 refreshBridgeLocks();
+
+// 桥释放签名工具：粘贴批准消息或填字段自动拼，用当前钱包双签输出 JSON
+function parseBridgeReleaseMessage(msg) {
+  const p = String(msg).trim().split('|');
+  if (p.length !== 7 || p[1] !== 'v2' || p[2] !== 'bridge_release')
+    throw new Error('批准消息格式不对，应为 chain_id|v2|bridge_release|lock_id|mk_recipient|amount_umk|burn_tx_hash');
+  const [chainId, , , lockId, recipient, amount, burn] = p;
+  if (!chainId) throw new Error('批准消息缺少 chain_id');
+  if (!/^[0-9a-fA-F]{64}$/.test(lockId)) throw new Error('lock_id 应为 64 位十六进制');
+  if (!/^mapk1[0-9a-f]{40}$/.test(recipient)) throw new Error('MK 收款人应为 mapk1 + 40 位小写十六进制');
+  if (!/^[0-9]+$/.test(amount) || Number(amount) <= 0 || !Number.isSafeInteger(Number(amount)))
+    throw new Error('amount_umk 应为正整数');
+  if (!/^0x[0-9a-fA-F]{64}$/.test(burn) || /^0x0{64}$/.test(burn))
+    throw new Error('burn_tx_hash 应为 0x + 64 位十六进制且非零');
+  return [chainId, 'v2', 'bridge_release', lockId.toLowerCase(), recipient,
+    String(Number(amount)), burn.toLowerCase()].join('|');
+}
+document.getElementById('relSignBtn').addEventListener('click', async () => {
+  if (!kp) { showErr('先创建或导入签名人钱包'); return; }
+  showErr(''); showOk('');
+  const out = document.getElementById('relOutput');
+  const res = document.getElementById('relResult');
+  out.value = ''; res.textContent = '';
+  let msg;
+  try {
+    const pasted = document.getElementById('relMessage').value.trim();
+    if (pasted) msg = parseBridgeReleaseMessage(pasted);
+    else {
+      const lockId = document.getElementById('relLockId').value.trim();
+      const recipient = document.getElementById('relRecipient').value.trim();
+      const amount = document.getElementById('relAmount').value.trim();
+      const burn = document.getElementById('relBurn').value.trim();
+      if (!lockId || !recipient || !amount || !burn)
+        throw new Error('请粘贴整条批准消息，或把 lock_id / 收款人 / amount_umk / burn_tx_hash 四个字段填全');
+      msg = parseBridgeReleaseMessage(
+        (await fetchChainId()) + '|v2|bridge_release|' + lockId + '|' + recipient + '|' + amount + '|' + burn);
+    }
+  } catch (e) { showErr(e.message); return; }
+  const parts = msg.split('|');
+  if (!confirm('确认用当前钱包签名桥释放批准？\n签名人：' + kp.address +
+      '\n收款人：' + parts[4] + '\n释放金额：' + (Number(parts[5]) / 1e6) + ' MK（' + parts[5] + ' uMK）' +
+      '\nlock_id：' + parts[3] + '\nburn：' + parts[6])) return;
+  const btn = document.getElementById('relSignBtn');
+  btn.disabled = true;
+  try {
+    const sig = await MKCrypto.signBridgeReleaseApproval(kp, msg);
+    out.value = JSON.stringify({ ...sig, message: msg });
+    res.textContent = '已签名：' + sig.signer + '，复制 JSON 发给中继。';
+  } catch (e) { showErr('签名失败：' + e.message); }
+  finally { btn.disabled = false; }
+});
+document.getElementById('relCopyBtn').addEventListener('click', async () => {
+  const v = document.getElementById('relOutput').value.trim();
+  if (!v) { showErr('还没有签名输出，先签名'); return; }
+  await navigator.clipboard.writeText(v);
+  showOk('签名 JSON 已复制');
+});
 </script>
 </body>
 </html>
