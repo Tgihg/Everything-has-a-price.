@@ -160,7 +160,7 @@
   <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网已上线但处于实验性运行，当前 4 个验证者同机部署，主机故障会导致全网暂停，可能停机重启；未经第三方审计，无稳定公开 RPC。验证者上限 14、当前实际 4，4 人需 3 票名义容忍 1 个离线，但同机容错不成立。<b>不要存放大额资产</b>。
+  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
     私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
     但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
   <div class="err" id="err"></div>
@@ -293,7 +293,11 @@
     <select id="delValidator" style="width:100%;padding:10px;border-radius:8px"></select>
     <div class="hint" id="delEstimate">连接节点后显示预估年化（粗算，不保证收益）。</div>
     <label>委托 / 取消委托金额（MK）</label>
-    <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
+    <div class="row">
+      <input id="delAmount" inputmode="decimal" placeholder="例如 1000">
+      <button type="button" class="ghost" id="delAllBtn">全部</button>
+    </div>
+    <div class="hint" id="myDelInfo"></div>
     <label id="delFeeLabel">手续费（MK，按网络基础费自动填）</label>
     <input id="delFee" inputmode="decimal" value="0.01">
     <div class="row" style="margin-top:12px;flex-wrap:wrap">
@@ -303,7 +307,7 @@
     </div>
     <label>转委托到（从上面选中的验证者转出，不经解绑期；转入后冷却 7 天内不能再从目标转出）</label>
     <select id="redelValidator" style="width:100%;padding:10px;border-radius:8px"></select>
-    <div class="row" style="margin-top:8px"><button id="redelegateBtn" class="ghost">转委托（金额用上面填的）</button></div>
+    <div class="row" style="margin-top:8px"><button id="redelegateBtn" class="ghost">转委托（金额用上面填的，点「全部」一键全额）</button></div>
     <label>自动复投（对上面选中的验证者：收益达阈值默认 1 MK 时自动转为新增委托）</label>
     <div class="row" style="margin-top:8px;flex-wrap:wrap">
       <button id="autoCompoundOnBtn" class="ghost">开启自动复投</button>
@@ -798,6 +802,7 @@ async function refreshBalance() {
       ' MK（' + statusTxt + (a.unbond_end_height ? '，解绑结束高度 ' + a.unbond_end_height : '') +
       '）· 节点：' + apiBase;
     showErr('');
+    if (typeof refreshValidators === 'function') refreshValidators();
     return a;
   } catch (e) {
     $('balance').textContent = '-';
@@ -1068,44 +1073,119 @@ $('qDelegate').addEventListener('click', () =>
 
 <script>
 // 委托质押：验证者列表、预估年化与操作
-let delValidators = [];
+let delValidators = [];   // 源下拉：可委托的 + 当前钱包有委托/解绑中的全部验证者
+let myDelegations = {};   // validator -> /account delegations 条目
+let myUnbonding = {};     // validator -> [{amount_mk, end_height}]
+let delAllMode = false;   // 点了「全部」：提交时按链上实时全额（防自动复投增长留尘埃）
+const DEL_ST_TXT = {active:'活跃', candidate:'候选', staking:'未达门槛', unbonding:'已退出·解绑中', jailed:'监禁中', tombstoned:'已除名·解绑中'};
+function delStatusLabel(v) {
+  return DEL_ST_TXT[v.tombstoned ? 'tombstoned' : v.status] || v.status;
+}
 async function refreshValidators() {
   try {
-    const [vals, status] = await Promise.all([api('/validators'), api('/status')]);
-    const all = [...(vals.validators || []), ...(vals.candidates || [])]
-      .filter(v => Number(v.stake_mk) >= 12000);
+    const reqs = [api('/validators'), api('/status')];
+    if (kp) reqs.push(api('/account?address=' + encodeURIComponent(kp.address)));
+    const [vals, status, acct] = await Promise.all(reqs);
+    const tomb = new Set(vals.tombstoned || []);
+    myDelegations = {}; myUnbonding = {};
+    if (acct) {
+      for (const d of acct.delegations || []) myDelegations[d.validator] = d;
+      for (const u of acct.unbonding_delegations || [])
+        (myUnbonding[u.validator] = myUnbonding[u.validator] || []).push(u);
+    }
+    const byAddr = {};
+    for (const v of [...(vals.validators || []), ...(vals.candidates || []),
+                     ...(vals.jailed || []), ...(vals.unbonding || [])]) {
+      v.tombstoned = !!v.tombstoned || tomb.has(v.address);
+      byAddr[v.address] = v;
+    }
+    // 当前钱包有委托/解绑记录的验证者必须出现，哪怕已退出/除名/自质押已清零
+    for (const addr of [...Object.keys(myDelegations), ...Object.keys(myUnbonding)]) {
+      if (!byAddr[addr]) {
+        const d = myDelegations[addr];
+        byAddr[addr] = {address: addr, name: (d && d.validator_name) || '',
+          status: 'unbonding', tombstoned: tomb.has(addr), stake_mk: '0',
+          total_weight_mk: '0', delegated_total_mk: '0', delegator_count: 0,
+          commission_bps: (d && d.commission_bps) || 0};
+      }
+    }
+    const mine = a => !!(myDelegations[a] || myUnbonding[a]);
+    const all = Object.values(byAddr)
+      .filter(v => Number(v.stake_mk) >= 12000 || mine(v.address))
+      .sort((a, b) => (mine(b.address) - mine(a.address)) ||
+        (Number(b.total_weight_mk) - Number(a.total_weight_mk)));
     delValidators = all;
+    const opt = v => {
+      const d = myDelegations[v.address];
+      const unb = (myUnbonding[v.address] || [])
+        .reduce((s, u) => s + Number(u.amount_mk), 0);
+      return '<option value="' + v.address + '">' +
+        MKUI.esc(v.name || v.address.slice(0, 12)) + ' · ' + delStatusLabel(v) +
+        (d && Number(d.amount_mk) > 0 ? ' · 我的委托 ' + d.amount_mk + ' MK' : '') +
+        (unb > 0 ? ' · 解绑中 ' + unb.toFixed(6).replace(/\.?0+$/, '') + ' MK' : '') +
+        ' · 总权重 ' + v.total_weight_mk + ' MK · 佣金 ' + (v.commission_bps / 100) + '%</option>';
+    };
     const sel = document.getElementById('delValidator');
     const cur = sel.value;
-    sel.innerHTML = all.map(v =>
-      '<option value="' + v.address + '">' + (v.name || v.address.slice(0, 12)) +
-      ' · 总权重 ' + v.total_weight_mk + ' MK · 委托 ' + v.delegated_total_mk +
-      ' MK（' + v.delegator_count + '人）· 佣金 ' + (v.commission_bps / 100) + '% · ' + v.status + '</option>').join('');
+    sel.innerHTML = all.map(opt).join('');
     if (cur && all.some(v => v.address === cur)) sel.value = cur;
+    // 转委托目标只含活跃验证者
+    const active = (vals.validators || []).filter(v => v.status === 'active');
     const sel2 = document.getElementById('redelValidator');
     if (sel2) {
       const cur2 = sel2.value;
-      sel2.innerHTML = sel.innerHTML;
-      if (cur2 && all.some(v => v.address === cur2)) sel2.value = cur2;
+      sel2.innerHTML = active.map(opt).join('');
+      if (cur2 && active.some(v => v.address === cur2)) sel2.value = cur2;
+      else if (active.length && active[0].address !== sel.value) sel2.value = active[0].address;
     }
-    const stTxt = {active:'活跃', candidate:'候选', staking:'未达门槛', unbonding:'解绑中', jailed:'监禁中'};
     document.getElementById('valList').innerHTML = all.length ? all.map(v =>
       '<div class="val-item">' + MKUI.avatarSVG(v.address, 40) +
       '<div class="grow"><div class="name">' + MKUI.esc(v.name || '未命名验证者') +
-      ' <span class="badge ' + MKUI.esc(v.status) + '">' + (stTxt[v.status] || MKUI.esc(v.status)) + '</span></div>' +
+      ' <span class="badge ' + MKUI.esc(v.tombstoned ? 'unbonding' : v.status) + '">' +
+      delStatusLabel(v) + '</span></div>' +
       '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:8, tail:6}) + '</div>' +
       '<div class="sub">总权重 ' + MKUI.esc(v.total_weight_mk) + ' MK · 自质押 ' + MKUI.esc(v.stake_mk) +
       ' · 委托 ' + MKUI.esc(v.delegated_total_mk) + ' MK（' + v.delegator_count + ' 人）· 佣金 ' +
       (v.commission_bps / 100) + '%</div></div></div>').join('')
       : '<div class="hint">暂无可委托的验证者。</div>';
     updateEstimate(status);
+    updateMyDelInfo(status);
   } catch (e) { /* 未连接时静默 */ }
+}
+function updateMyDelInfo(status) {
+  const el = document.getElementById('myDelInfo');
+  const addr = document.getElementById('delValidator').value;
+  const v = delValidators.find(x => x.address === addr);
+  if (!kp) { el.textContent = '导入钱包后这里显示你对所选验证者的委托，可一键全部转走/取消。'; return; }
+  if (!v) { el.textContent = ''; return; }
+  const d = myDelegations[addr];
+  const unb = myUnbonding[addr] || [];
+  const parts = [];
+  if (d && Number(d.amount_mk) > 0)
+    parts.push('我的委托 ' + d.amount_mk + ' MK' +
+      (Number(d.reward_mk) > 0 ? '，可领取收益 ' + d.reward_mk + ' MK' : '') +
+      '。点「全部」一键填全额，转委托/取消委托都可全额（手续费从余额扣）。');
+  for (const u of unb)
+    parts.push('解绑中 ' + u.amount_mk + ' MK：该验证者已退出/被除名，委托已自动进入解绑期，' +
+      '不能再转委托或取消，到期高度 ' + u.end_height +
+      (status && status.height ? '（当前高度 ' + status.height + '，还差 ' +
+        Math.max(0, u.end_height - status.height) + ' 块，约 ' +
+        Math.max(0, Math.round((u.end_height - status.height) * 2 / 86400 * 10) / 10) + ' 天）' : '') +
+      '到期自动回到可用余额，无需操作。');
+  if (d && Number(d.amount_mk) === 0 && Number(d.reward_mk) > 0)
+    parts.push('该验证者处还有可领取收益 ' + d.reward_mk + ' MK，点「领取全部收益」到账。');
+  if (!parts.length) parts.push('你对该验证者暂无委托。');
+  el.textContent = parts.join(' ');
 }
 function updateEstimate(status) {
   const sel = document.getElementById('delValidator');
   const v = delValidators.find(x => x.address === sel.value);
   const el = document.getElementById('delEstimate');
   if (!v) { el.textContent = '暂无可委托的验证者（自质押需 ≥12,000 MK）。'; return; }
+  if (v.status === 'unbonding' || v.tombstoned) {
+    el.textContent = '该验证者' + delStatusLabel(v) + '，不能再新增委托；已有委托见下方说明。';
+    return;
+  }
   const nVal = Math.max(1, (status && status.validators) || delValidators.length || 1);
   // 粗算：年出块奖励总额 / 活跃验证者数（轮流提议均分，忽略手续费与减产）
   const annualPerVal = 15768000 * 5 / nVal;
@@ -1115,11 +1195,36 @@ function updateEstimate(status) {
     ' 名活跃验证者、总权重 ' + v.total_weight_mk + ' MK、佣金 ' + (v.commission_bps / 100) +
     '% 粗算，未计手续费收入；实际随权重/验证者数/在线率变化，不保证收益，罚没风险自担）。';
 }
-document.getElementById('delValidator').addEventListener('change', () => refreshValidators());
+document.getElementById('delValidator').addEventListener('change', () => {
+  delAllMode = false;
+  refreshValidators();
+});
+document.getElementById('delAmount').addEventListener('input', () => { delAllMode = false; });
+document.getElementById('delAllBtn').addEventListener('click', async () => {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  const addr = document.getElementById('delValidator').value;
+  try {
+    const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    const d = (acct.delegations || []).find(x => x.validator === addr);
+    if (!d || !(d.amount_umk > 0)) {
+      const unb = (acct.unbonding_delegations || []).filter(u => u.validator === addr);
+      showErr(unb.length
+        ? '该委托已在解绑期（到期高度 ' + unb.map(u => u.end_height).join('、') +
+          '），到期自动到账，不能转委托/取消。'
+        : '你对所选验证者没有可转的委托。');
+      refreshValidators();
+      return;
+    }
+    document.getElementById('delAmount').value = d.amount_mk;
+    delAllMode = true;
+    showOk('已填入全部委托 ' + d.amount_mk + ' MK（提交时按链上实时全额，含自动复投增长）。');
+  } catch (e) { showErr('查询委托失败：' + e.message); }
+});
 async function delAction(kind) {
   if (!kp) { showErr('先创建或导入钱包'); return; }
   showErr(''); showOk('');
   const validator = document.getElementById('delValidator').value;
+  const src = delValidators.find(x => x.address === validator);
   let amountUMK = 0, feeUMK;
   try {
     feeUMK = parseMK(document.getElementById('delFee').value || '0.01');
@@ -1127,17 +1232,45 @@ async function delAction(kind) {
       amountUMK = parseMK(document.getElementById('delAmount').value);
   } catch (e) { showErr(e.message); return; }
   if (feeUMK < (window.__requiredMinFeeUMK || 10000)) { showErr('手续费低于当前网络最低 ' + ((window.__requiredMinFeeUMK || 10000) / 1e6) + ' MK'); return; }
-  if (kind === 'delegate' && amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
-  if (kind === 'undelegate' && amountUMK <= 0) { showErr('取消委托金额必须大于 0'); return; }
-  const dstValidator = document.getElementById('redelValidator').value;
-  if (kind === 'redelegate') {
-    if (amountUMK < 1000000) { showErr('转委托最低 1 MK（全额转走请用 CLI）'); return; }
-    if (!dstValidator || dstValidator === validator) { showErr('转委托目标不能与源验证者相同'); return; }
-    if (!confirm('确认转委托？不经解绑期立即生效；转入后冷却期（默认 7 天）内不能再从目标验证者转出。')) return;
+  if (kind === 'delegate') {
+    if (amountUMK < 1000000) { showErr('委托最低 1 MK'); return; }
+    if (src && (src.status === 'unbonding' || src.tombstoned)) {
+      showErr('该验证者已退出/被除名，不能新增委托。'); return;
+    }
   }
-  if (kind === 'undelegate' && !confirm('确认取消委托？进入解绑期（默认 7 天）无收益，期满回到可用余额。')) return;
+  if ((kind === 'undelegate' || kind === 'redelegate') && !delAllMode && amountUMK <= 0) {
+    showErr('金额必须大于 0，或点「全部」一键全额'); return;
+  }
+  const dstValidator = document.getElementById('redelValidator').value;
+  if (kind === 'redelegate' && (!dstValidator || dstValidator === validator)) {
+    showErr('转委托目标不能与源验证者相同（目标只含活跃验证者）'); return;
+  }
   try {
     const acct = await api('/account?address=' + encodeURIComponent(kp.address));
+    // 全额模式：提交前按链上实时委托额（含自动复投增长），手续费从余额扣
+    if ((kind === 'undelegate' || kind === 'redelegate') && delAllMode) {
+      const d = (acct.delegations || []).find(x => x.validator === validator);
+      if (!d || !(d.amount_umk > 0)) {
+        const unb = (acct.unbonding_delegations || []).filter(u => u.validator === validator);
+        throw new Error(unb.length
+          ? '该委托已在解绑期（到期高度 ' + unb.map(u => u.end_height).join('、') +
+            '），到期自动到账，不能转委托/取消'
+          : '你对所选验证者没有可转的委托');
+      }
+      amountUMK = d.amount_umk;
+      document.getElementById('delAmount').value = d.amount_mk;
+    }
+    if (kind === 'redelegate' && amountUMK < 1000000) {
+      // 链上规则：全额转走可低于 1 MK（清仓例外），部分转才受最低额限制
+      const d = (acct.delegations || []).find(x => x.validator === validator);
+      if (!d || amountUMK !== d.amount_umk) {
+        showErr('转委托最低 1 MK；不足 1 MK 时点「全部」全额转走即可'); return;
+      }
+    }
+    if (kind === 'redelegate' &&
+        !confirm('确认转委托 ' + (amountUMK / 1e6) + ' MK？不经解绑期立即生效；转入后冷却期（默认 7 天）内不能再从目标验证者转出。')) return;
+    if (kind === 'undelegate' &&
+        !confirm('确认取消委托 ' + (amountUMK / 1e6) + ' MK？进入解绑期（默认 7 天）无收益，期满自动回到可用余额。')) return;
     let tx;
     if (kind === 'delegate') tx = await MKCrypto.signDelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
     else if (kind === 'undelegate') tx = await MKCrypto.signUndelegateTx(kp, validator, amountUMK, feeUMK, acct.nonce, await fetchChainId());
@@ -1146,6 +1279,7 @@ async function delAction(kind) {
       tx = await MKCrypto.signSetAutoCompoundTx(kp, validator, kind === 'autoCompoundOn', feeUMK, acct.nonce, await fetchChainId());
     else tx = await MKCrypto.signClaimTx(kp, '', feeUMK, acct.nonce, await fetchChainId());
     await submitAndWait(tx, document.getElementById('delResult'));
+    delAllMode = false;
     refreshValidators();
   } catch (e) { showErr('操作失败：' + e.message); }
 }
