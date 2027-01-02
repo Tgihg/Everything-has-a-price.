@@ -169,7 +169,7 @@
   <section class="card">
     <h2>节点 API 地址</h2>
     <div class="row">
-      <input id="api" inputmode="url" placeholder="https://api.mapk.love">
+      <input id="api" inputmode="url" placeholder="https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev">
       <button id="saveApi">连接</button>
     </div>
     <div class="hint" id="netStatus">网络状态：检测中…</div>
@@ -316,6 +316,25 @@
     <div class="hint" id="delInfo"></div>
     <div id="delResult" class="hint" style="font-size:13px"></div>
         <div class="hint" style="margin-top:12px">想自己跑节点成为验证者？前往 <a href="https://mapk.love/stake.html?v=20261230b">MK 质押中心</a>。</div>
+  </section>
+  <section class="card" id="bridgeCard">
+    <h2>跨链桥锁仓（MK → X Layer wMK）</h2>
+    <div class="hint">把 MK 锁入桥托管地址，X Layer 侧按你填的接收地址铸造 wMK（1:1）。
+      锁仓后中继等 <b>100 块确认</b>（约 200 秒）才铸造。桥为小额试运行、未经第三方审计，
+      托管私钥单方保管——<b>先小额测试，填错 X Layer 地址无法找回</b>。</div>
+    <div class="hint">托管地址：<span class="mono" id="bridgeCustody">mapk1240d533a221d0a59290e60ffca13266b01f55167</span></div>
+    <label>锁仓金额（MK，最多 6 位小数）</label>
+    <input id="bridgeAmount" inputmode="decimal" placeholder="例如 10">
+    <label>X Layer 接收地址（0x 开头）</label>
+    <input id="bridgeRecipient" placeholder="0x…" autocomplete="off">
+    <label id="bridgeFeeLabel">手续费（MK，按网络基础费自动填）</label>
+    <input id="bridgeFee" inputmode="decimal" value="0.01">
+    <div class="row" style="margin-top:12px;flex-wrap:wrap">
+      <button id="bridgeLockBtn">签名并锁仓</button>
+      <button id="bridgeRefreshBtn" class="ghost">刷新我的锁仓</button>
+    </div>
+    <div id="bridgeResult" class="hint" style="font-size:13px"></div>
+    <div id="bridgeList"></div>
   </section>
 </main>
 <footer>
@@ -479,13 +498,18 @@ async function pollChain() {
     const req = st.required_min_fee_umk || st.min_fee_umk || 10000;
     window.__requiredMinFeeUMK = req;
     const autoFee = ((req + Math.floor(req / 8) + 1) / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
-    for (const id of ['fee', 'delFee']) {
+    for (const id of ['fee', 'delFee', 'bridgeFee']) {
       const el = document.getElementById(id);
       if (el && !el.dataset.userEdited) el.value = autoFee;
     }
     const feeTxt = '手续费（MK，当前最低 ' + (req / 1e6) + '，已自动填含缓冲价）';
     const fl = document.getElementById('feeLabel'); if (fl) fl.textContent = feeTxt;
     const dl = document.getElementById('delFeeLabel'); if (dl) dl.textContent = feeTxt;
+    const bl = document.getElementById('bridgeFeeLabel'); if (bl) bl.textContent = feeTxt;
+    if (st.bridge_custody_address) {
+      const bc = document.getElementById('bridgeCustody');
+      if (bc) bc.textContent = st.bridge_custody_address;
+    }
   } catch (_) { setChainPill(false);
     const ns = document.getElementById('netStatus');
     if (ns) ns.textContent = '网络状态：节点暂时离线（守护会自动重启），稍等一两分钟刷新即可。';
@@ -495,7 +519,7 @@ document.getElementById('toggleQr').addEventListener('click', () => {
   const b = document.getElementById('qrBox');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
 });
-for (const id of ['fee', 'delFee']) {
+for (const id of ['fee', 'delFee', 'bridgeFee']) {
   const el = document.getElementById(id);
   if (el) el.addEventListener('input', () => { el.dataset.userEdited = '1'; });
 }
@@ -738,7 +762,18 @@ const MKCrypto = (() => {
     return { chain_id: chainId, type: 'set_commission', from: kp.address, amount_umk: 0, commission_bps: commissionBps,
       fee_umk: feeUMK, nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
   }
-  return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx,
+  // 桥锁仓签名，消息格式与 Go 节点一致：
+  // <chain_id>|v2|bridge_lock|from|custody|xlayer_recipient(小写)|amount_umk|fee_umk|nonce
+  async function signBridgeLockTx(kp, custody, xLayerRecipient, amountUMK, feeUMK, nonce, chainId) {
+    chainId = chainId || 'mapk-testnet-1';
+    const recipient = String(xLayerRecipient).trim().toLowerCase();
+    const msg = `${chainId}|v2|bridge_lock|${kp.address}|${custody}|${recipient}|${amountUMK}|${feeUMK}|${nonce}`;
+    const sigs = await signHybrid(kp, msg);
+    return { chain_id: chainId, type: 'bridge_lock', from: kp.address, to: custody,
+      xlayer_recipient: recipient, amount_umk: amountUMK, fee_umk: feeUMK,
+      nonce, pubkey_hex: kp.pubkeyHex, mldsa_pubkey_hex: kp.mldsaPubkeyHex, ...sigs };
+  }
+  return { keypairFromSeed, generateSeed, importPrivkey, sign, signHybrid, signTx, signStakeTx, signUnstakeTx, signBridgeLockTx,
     signDelegateTx, signUndelegateTx, signRedelegateTx, signSetAutoCompoundTx, signClaimTx, signSetCommissionTx, toHex, fromHex };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
@@ -746,9 +781,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-let apiBase = localStorage.getItem('mk_api_base') || 'https://api.mapk.love';
+let apiBase = localStorage.getItem('mk_api_base') || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
 if (/127\.0\.0\.1|localhost/.test(apiBase) && !/127\.0\.0\.1|localhost/.test(location.hostname))
-  apiBase = 'https://api.mapk.love'; // 远程打开时旧的本机地址自动切到主网公开节点
+  apiBase = 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev'; // 远程打开时旧的本机地址自动切到主网公开节点
 $('api').value = apiBase;
 pollChain();
 let kp = null; // 当前钱包 {address, pubkeyHex, privkeyHex, ...}
@@ -1290,6 +1325,65 @@ document.getElementById('claimBtn').addEventListener('click', () => delAction('c
 document.getElementById('autoCompoundOnBtn').addEventListener('click', () => delAction('autoCompoundOn'));
 document.getElementById('autoCompoundOffBtn').addEventListener('click', () => delAction('autoCompoundOff'));
 refreshValidators();
+</script>
+<script>
+// 跨链桥锁仓：签名提交 bridge_lock + 我的锁仓列表（/locks?locker=）
+const BRIDGE_CUSTODY_FALLBACK = 'mapk1240d533a221d0a59290e60ffca13266b01f55167';
+async function refreshBridgeLocks() {
+  const el = document.getElementById('bridgeList');
+  if (!kp) { el.innerHTML = '<div class="hint">导入钱包后显示你的锁仓记录。</div>'; return; }
+  try {
+    const r = await api('/locks?locker=' + encodeURIComponent(kp.address) + '&limit=20');
+    const locks = r.locks || [];
+    el.innerHTML = locks.length ? locks.map(l =>
+      '<div class="list-item"><div class="grow"><div class="name">' + MKUI.esc(l.amount_mk) +
+      ' MK · ' + (l.status === 'released' ? '已释放核销' : (l.finalized ? '已满 100 块确认' : '确认中 ' + l.confirmations + '/100')) +
+      '</div><div class="sub mono">lockId ' + MKUI.esc(MKUI.shortAddr(l.lock_id, 10, 8)) +
+      ' · 高度 ' + l.lock_height + ' · 接收 ' + MKUI.esc(MKUI.shortAddr(l.xlayer_recipient, 8, 6)) +
+      '</div></div><button type="button" class="mini-btn" data-copy="' + MKUI.esc(l.lock_id) +
+      '">复制lockId</button></div>').join('')
+      : '<div class="hint">你还没有桥锁仓记录。</div>';
+  } catch (e) {
+    el.innerHTML = '<div class="hint">锁仓记录查询失败（节点可能未升级桥功能）：' + MKUI.esc(e.message) + '</div>';
+  }
+}
+document.getElementById('bridgeRefreshBtn').addEventListener('click', refreshBridgeLocks);
+document.getElementById('bridgeLockBtn').addEventListener('click', async () => {
+  if (!kp) { showErr('先创建或导入钱包'); return; }
+  showErr(''); showOk('');
+  const recipient = document.getElementById('bridgeRecipient').value.trim();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(recipient) || /^0x0{40}$/.test(recipient)) {
+    showErr('X Layer 接收地址格式不对，应为 0x + 40 位十六进制且非零地址'); return;
+  }
+  let amountUMK, feeUMK;
+  try {
+    amountUMK = parseMK(document.getElementById('bridgeAmount').value);
+    feeUMK = parseMK(document.getElementById('bridgeFee').value || '0.01');
+  } catch (e) { showErr(e.message); return; }
+  if (amountUMK <= 0) { showErr('锁仓金额必须大于 0'); return; }
+  if (feeUMK < (window.__requiredMinFeeUMK || 10000)) {
+    showErr('手续费低于当前网络最低 ' + ((window.__requiredMinFeeUMK || 10000) / 1e6) + ' MK'); return;
+  }
+  if (!confirm('确认锁仓 ' + (amountUMK / 1e6) + ' MK 到桥托管地址？\nX Layer 接收地址：' + recipient +
+      '\n锁仓后等 100 块确认才铸造 wMK，地址填错无法找回。')) return;
+  const btn = document.getElementById('bridgeLockBtn');
+  btn.disabled = true;
+  try {
+    const [acct, status] = await Promise.all([
+      api('/account?address=' + encodeURIComponent(kp.address)), api('/status')]);
+    if (acct.balance_umk < amountUMK + feeUMK) {
+      throw new Error('余额不足：余额 ' + acct.balance_mk + ' MK，需要 ' +
+        ((amountUMK + feeUMK) / 1e6) + ' MK（含手续费）');
+    }
+    const custody = status.bridge_custody_address || BRIDGE_CUSTODY_FALLBACK;
+    const tx = await MKCrypto.signBridgeLockTx(kp, custody, recipient, amountUMK, feeUMK,
+      acct.nonce, status.chain_id || await fetchChainId());
+    await submitAndWait(tx, document.getElementById('bridgeResult'));
+    refreshBridgeLocks();
+  } catch (e) { showErr('锁仓失败：' + e.message); }
+  finally { btn.disabled = false; }
+});
+refreshBridgeLocks();
 </script>
 </body>
 </html>
