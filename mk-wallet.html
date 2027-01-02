@@ -151,30 +151,105 @@
     .quick-grid { grid-template-columns:repeat(4,1fr); gap:8px; }
     header h1 { font-size:23px; }
   }
+
+  /* ===== 2027-01-02 改版：封面 / 折叠卡片 / 响应式 ===== */
+  body { background:linear-gradient(180deg,#cdeeff 0,#eaf7ff 260px,#f6fcff 480px) fixed; }
+  header.hero { text-align:left; color:var(--ink); padding:34px 20px 44px;
+    background:linear-gradient(180deg,#8fd8ff 0%,#c9efff 55%,#eaf7ff 100%); }
+  header.hero::before, header.hero::after { content:none; }
+  .hero-art { position:absolute; inset:0; width:100%; height:100%; }
+  .hero-inner { position:relative; z-index:1; max-width:1140px; margin:0 auto; }
+  .hero-eyebrow { font-size:12px; font-weight:800; letter-spacing:3px; color:var(--blue-d); }
+  header.hero h1 { font-size:34px; letter-spacing:2px; margin-top:8px; color:#0d3a63;
+    text-shadow:0 1px 0 rgba(255,255,255,.7); }
+  .hero-sub { margin:9px 0 0; font-size:14px; color:#2c5d8a; font-weight:600; }
+  .hero-ru { margin:5px 0 0; font-size:13px; color:#4d7ba6; font-style:italic; letter-spacing:.4px; }
+  .chain-pill { margin-top:16px; }
+  main { max-width:1140px; }
+  button { min-height:44px; }
+  .mini-btn { min-height:34px; }
+  .copy-btn { min-height:28px; }
+  /* 折叠卡片 */
+  .collapse-head { width:100%; display:flex; align-items:center; gap:9px; background:none;
+    border:none; box-shadow:none; color:var(--ink); padding:2px 0; min-height:44px;
+    font-size:17px; font-weight:800; text-align:left; cursor:pointer; }
+  .collapse-head::before { content:""; width:5px; height:18px; border-radius:3px; flex:none;
+    background:linear-gradient(180deg,var(--blue),var(--pink)); }
+  .collapse-head .chev { margin-left:auto; color:var(--blue-d); font-size:20px; line-height:1;
+    transition:transform .2s ease; flex:none; }
+  .card.open > .collapse-head .chev { transform:rotate(180deg); }
+  .collapse-body { display:none; }
+  .card.open > .collapse-body { display:block; }
+  .count-badge { background:var(--sky); color:var(--blue-d); border:1.5px solid var(--line);
+    border-radius:999px; padding:1px 10px; font-size:12px; font-weight:700; white-space:nowrap; }
+  .val-head { display:flex; align-items:center; gap:9px; margin:14px 0 4px;
+    font-size:15px; font-weight:800; }
+  .val-head .mini-btn { margin-left:auto; }
+  .empty-note { color:var(--muted); font-size:13.5px; padding:12px 2px 4px; line-height:1.7; }
+  @media (min-width:900px) {
+    header.hero { padding:52px 28px 60px; }
+    header.hero h1 { font-size:44px; }
+    .hero-sub { font-size:15.5px; }
+    main { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; grid-auto-flow:dense;
+      padding:0 18px 18px; }
+    main > .card { margin-bottom:0; min-width:0; }
+    main > .warn, main > .err, main > .ok, main > .span-all { grid-column:1 / -1; }
+    .warn { margin-bottom:0; }
+  }
+  @media (max-width:480px) {
+    header.hero { padding:28px 18px 40px; }
+    header.hero h1 { font-size:30px; }
+    .hero-eyebrow { letter-spacing:2px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>MK 钱包</h1>
-  <p>MAPK Mainnet Public Chain · Ed25519 + ML-DSA-44 抗量子双签</p>
-  <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
+<header class="hero">
+  <svg class="hero-art" viewBox="0 0 1200 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7fd2ff"/><stop offset=".55" stop-color="#c9efff"/>
+        <stop offset="1" stop-color="#eaf7ff"/>
+      </linearGradient>
+    </defs>
+    <rect width="1200" height="340" fill="url(#heroSky)"/>
+    <g stroke="#ffffff" stroke-opacity=".35"><path d="M0 250H1200M0 290H1200M0 210H1200"/></g>
+    <ellipse cx="600" cy="58" rx="230" ry="46" fill="none" stroke="#ffffff" stroke-opacity=".85" stroke-width="5"/>
+    <ellipse cx="600" cy="58" rx="168" ry="32" fill="none" stroke="#1e9bf0" stroke-opacity=".45" stroke-width="3"/>
+    <g fill="#ffffff" fill-opacity=".75">
+      <ellipse cx="150" cy="96" rx="95" ry="24"/><ellipse cx="215" cy="82" rx="62" ry="20"/>
+      <ellipse cx="1020" cy="78" rx="105" ry="25"/><ellipse cx="1090" cy="64" rx="60" ry="18"/>
+      <ellipse cx="880" cy="150" rx="70" ry="16"/>
+    </g>
+    <g opacity=".6">
+      <polyline points="760,268 830,238 885,252 950,205 1015,220 1085,168 1155,182"
+        fill="none" stroke="#0b6fc4" stroke-width="3.5" stroke-linecap="round"/>
+      <g stroke-width="3">
+        <path d="M790 226v52M860 210v48M925 190v50M990 178v46M1055 140v48M1120 152v44" stroke="#5b7a99"/>
+      </g>
+      <rect x="778" y="238" width="24" height="30" rx="3" fill="#12b76a"/>
+      <rect x="848" y="222" width="24" height="26" rx="3" fill="#ff7eb6"/>
+      <rect x="913" y="202" width="24" height="34" rx="3" fill="#12b76a"/>
+      <rect x="978" y="192" width="24" height="24" rx="3" fill="#ff7eb6"/>
+      <rect x="1043" y="154" width="24" height="36" rx="3" fill="#12b76a"/>
+      <rect x="1108" y="164" width="24" height="26" rx="3" fill="#35b6ff"/>
+    </g>
+    <g stroke="#2c5d8a" stroke-opacity=".28" stroke-width="3" stroke-linecap="round">
+      <path d="M64 238h150M64 260h118M64 282h136"/>
+    </g>
+  </svg>
+  <div class="hero-inner">
+    <div class="hero-eyebrow">MAPK MAINNET · mapk-mainnet-1</div>
+    <h1>MK 钱包</h1>
+    <p class="hero-sub">Ed25519 + ML-DSA-44 抗量子双签 · 私钥只在本机签名</p>
+    <p class="hero-ru">Под одним небом — один счёт · 天空之下，账本自明</p>
+    <div class="chain-pill"><span class="dot" id="chainDot"></span><span id="chainPill">正在连接主网…</span></div>
+  </div>
 </header>
 <main>
-  <div class="warn">⚠️ <b>MK 主网钱包（早期网络）。</b>主网刚上线、未经第三方审计，节点可能短暂离线，<b>不要存放大额资产</b>。
-    私钥只在你手机浏览器里生成和签名，<b>不会上传到任何服务器</b>；
-    但浏览器数据清掉私钥就没了，请导出备份。任何人拿到私钥都能转走币，不要发给任何人。</div>
+  <div class="warn">⚠️ <b>早期网络，未经第三方审计，不要存放大额资产。</b>私钥只在本机浏览器生成和签名、不上传服务器；请导出备份，不要发给任何人。</div>
   <div class="err" id="err"></div>
   <div class="ok" id="ok"></div>
-
-  <section class="card">
-    <h2>节点 API 地址</h2>
-    <div class="row">
-      <input id="api" inputmode="url" placeholder="https://api.mapk.love">
-      <button id="saveApi">连接</button>
-    </div>
-    <div class="hint" id="netStatus">网络状态：检测中…</div>
-    <div class="hint">默认连主网公开节点。节点短暂离线时页面会提示，稍等守护重启后点「刷新余额」即可；签名始终在本地完成，私钥不出本机。</div>
-  </section>
 
   <section class="card" id="createCard">
     <h2>创建 / 导入钱包</h2>
@@ -186,10 +261,10 @@
     <div class="row" style="margin-top:8px">
       <button id="importBtn" class="ghost">导入私钥</button>
     </div>
-    <div class="hint">混合签名钱包（Ed25519 + ML-DSA-44 抗量子双签）。地址格式 mapk1 + 40 位十六进制，由两把公钥共同派生。旧版纯 Ed25519 私钥已不兼容，需生成新钱包。</div>
+    <div class="hint">地址为 mapk1 + 40 位十六进制，由两把公钥共同派生；旧版纯 Ed25519 私钥不兼容。</div>
   </section>
 
-  <section class="card" id="walletCard">
+  <section class="card span-all" id="walletCard">
     <h2>我的钱包</h2>
     <div class="wallet-head">
       <span id="walletAvatar"></span>
@@ -255,13 +330,13 @@
     <div class="row" style="margin-top:12px">
       <button id="sendBtn">本地签名并发送</button>
     </div>
-    <div class="hint">发送流程：向节点查 nonce → 本地用私钥签名 → 提交已签名交易 →
-      等约 2 秒打包上链后自动刷新余额。私钥不出本机。</div>
+    <div class="hint">本地签名后提交，约 2 秒打包上链并自动刷新余额。</div>
     <div id="txResult" class="hint" style="font-size:13px"></div>
   </section>
 
-  <section class="card" id="bookCard" style="display:none">
-    <h2>地址簿</h2>
+  <section class="card collapsible" id="bookCard" style="display:none">
+    <button type="button" class="collapse-head" data-collapse aria-expanded="false">地址簿<span class="chev">⌄</span></button>
+    <div class="collapse-body">
     <div id="bookList"></div>
     <label>常用地址名称</label>
     <input id="bookName" placeholder="例如：朋友小明" maxlength="20">
@@ -270,24 +345,26 @@
     <div class="row" style="margin-top:12px">
       <button id="bookAddBtn" class="ghost">保存到地址簿</button>
     </div>
-    <div class="hint">地址簿只存在本机浏览器。点「填入转账」自动填到收款地址。</div>
-  </section>
-
-  <section class="card" id="txCard" style="display:none">
-    <h2>交易记录</h2>
-    <div id="txList"></div>
-    <div class="row" style="margin-top:12px">
-      <button id="txRefreshBtn" class="ghost">刷新交易状态</button>
+    <div class="hint">只存在本机浏览器，点「填入转账」自动填到收款地址。</div>
     </div>
-    <div class="hint">记录本机发出的交易（节点暂无按地址查历史接口），状态按交易 ID 向节点查询。完整链上记录可在区块浏览器查。</div>
   </section>
 
-<section class="card" id="delegateCard">
+  <section class="card collapsible" id="txCard">
+    <button type="button" class="collapse-head" data-collapse aria-expanded="false">交易记录<span class="count-badge" id="txCount">0 条</span><span class="chev">⌄</span></button>
+    <div class="collapse-body">
+      <div id="txList"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="txRefreshBtn" class="ghost">刷新交易状态</button>
+      </div>
+      <div class="hint">只显示当前钱包在本机发出的交易；完整链上记录可在区块浏览器查。</div>
+    </div>
+  </section>
+
+<section class="card span-all" id="delegateCard">
     <h2>委托质押（散户也能赚）</h2>
-    <div class="hint">不用自己跑节点：把 MK 委托给验证者（最低 1 MK），分享其出块收益。
-      验证者先扣佣金（默认 10%），剩余按份额分配，收益记为可领取，点「领取收益」到账。
-      <b>风险：验证者双签被罚 5% 时，委托额同比例被罚；取消委托有解绑期（默认 7 天）无收益；
-      佣金可调整（延迟 100 块生效）。</b></div>
+    <div class="hint">最低委托 1 MK，分享验证者出块收益（先扣佣金，默认 10%）。
+      <b>风险：验证者双签被罚时委托额同比例被罚；取消委托有解绑期（默认 7 天）无收益。</b></div>
+    <div class="val-head">活跃验证者<span class="count-badge" id="valCount">…</span><button type="button" class="mini-btn" id="valToggleBtn" aria-expanded="false">展开全部 ⌄</button></div>
     <div id="valList"></div>
     <label>选择验证者</label>
     <select id="delValidator" style="width:100%;padding:10px;border-radius:8px"></select>
@@ -319,9 +396,8 @@
   </section>
   <section class="card" id="bridgeCard">
     <h2>跨链桥锁仓（MK → X Layer wMK）</h2>
-    <div class="hint">把 MK 锁入桥托管地址，X Layer 侧按你填的接收地址铸造 wMK（1:1）。
-      锁仓后中继等 <b>100 块确认</b>（约 200 秒）才铸造。桥为小额试运行、未经第三方审计，
-      托管私钥单方保管——<b>先小额测试，填错 X Layer 地址无法找回</b>。</div>
+    <div class="hint">锁入 MK 后，X Layer 侧按接收地址铸造 wMK（1:1），需等 <b>100 块确认</b>。
+      小额试运行、未经审计——<b>先小额测试，填错地址无法找回</b>。</div>
     <div class="hint">托管地址：<span class="mono" id="bridgeCustody">mapk1240d533a221d0a59290e60ffca13266b01f55167</span></div>
     <label>锁仓金额（MK，最多 6 位小数）</label>
     <input id="bridgeAmount" inputmode="decimal" placeholder="例如 10">
@@ -336,8 +412,9 @@
     <div id="bridgeResult" class="hint" style="font-size:13px"></div>
     <div id="bridgeList"></div>
   </section>
-  <section class="card" id="bridgeReleaseCard">
-    <h2>桥释放签名（2-of-3 签名人）</h2>
+  <section class="card collapsible" id="bridgeReleaseCard">
+    <button type="button" class="collapse-head" data-collapse aria-expanded="false">桥释放签名（2-of-3 签名人）<span class="chev">⌄</span></button>
+    <div class="collapse-body">
     <div class="hint">仅桥签名人使用：用当前导入钱包对释放批准消息混合双签，签名在本地生成、不上链，
       把输出 JSON 发给中继凑满 2-of-3 后提交释放。<b>签名前核对收款人与金额，签错无法撤销。</b></div>
     <label>批准消息（整条粘贴，或留空改填下面字段自动拼）</label>
@@ -359,10 +436,23 @@
     <label>签名输出 JSON</label>
     <textarea id="relOutput" readonly placeholder="签名后在这里输出 signer / sig_hex / mldsa_sig_hex"></textarea>
     <div id="relResult" class="hint" style="font-size:13px"></div>
+    </div>
+  </section>
+  <section class="card collapsible" id="advancedCard">
+    <button type="button" class="collapse-head" data-collapse aria-expanded="false">高级设置 · 节点 API<span class="chev">⌄</span></button>
+    <div class="collapse-body">
+      <label>节点 API 地址</label>
+      <div class="row">
+        <input id="api" inputmode="url" placeholder="https://api.mapk.love">
+        <button id="saveApi">连接</button>
+      </div>
+      <div class="hint" id="netStatus">网络状态：检测中…</div>
+      <div class="hint">默认连主网公开节点，一般不用改。节点短暂离线时稍等守护重启后刷新即可。</div>
+    </div>
   </section>
 </main>
 <footer>
-  MK 主网钱包（Ed25519 + ML-DSA-44 混合双签），早期网络未经第三方审计。<br>
+  MK 主网钱包 · 早期网络未经第三方审计<br>
   区块浏览器：<a href="mk-explorer.html">mk-explorer.html</a> · <a href="https://mapk.love">mapk.love</a>
 </footer>
 <script>
@@ -548,6 +638,14 @@ for (const id of ['fee', 'delFee', 'bridgeFee']) {
   if (el) el.addEventListener('input', () => { el.dataset.userEdited = '1'; });
 }
 setInterval(pollChain, 10000);
+// 折叠卡片：标题行点击展开/收起
+document.querySelectorAll('[data-collapse]').forEach(head => {
+  head.addEventListener('click', () => {
+    const card = head.closest('.card');
+    const open = card.classList.toggle('open');
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+});
 </script>
 <script id="ml-dsa44">
 /* ML-DSA-44 (FIPS 204) 实现：@noble/post-quantum v0.8.1，MIT License (c) 2024 Paul Miller (paulmillr.com)，
@@ -865,7 +963,7 @@ async function refreshBalance() {
       active:'活跃验证者', unbonding:'解绑中'}[a.validator_status] || a.validator_status;
     $('nonceHint').textContent = 'nonce：' + a.nonce + ' · 质押：' + (a.stake_mk || '0') +
       ' MK（' + statusTxt + (a.unbond_end_height ? '，解绑结束高度 ' + a.unbond_end_height : '') +
-      '）· 节点：' + apiBase;
+      '）';
     showErr('');
     if (typeof refreshValidators === 'function') refreshValidators();
     return a;
@@ -945,7 +1043,9 @@ $('forgetBtn').addEventListener('click', () => {
   $('walletCard').style.display = 'none';
   $('sendCard').style.display = 'none';
   $('bookCard').style.display = 'none';
-  $('txCard').style.display = 'none';
+  renderTxHistory();
+  if (typeof refreshValidators === 'function') refreshValidators();
+  if (typeof refreshBridgeLocks === 'function') refreshBridgeLocks();
   showOk('已退出，私钥已从本机清除。');
 });
 $('refreshBal').addEventListener('click', refreshBalance);
@@ -1090,21 +1190,32 @@ $('bookAddBtn').addEventListener('click', () => {
 function txHistory() { try { return JSON.parse(localStorage.getItem('mk_tx_history') || '[]'); } catch (_) { return []; } }
 function recordTx(id, kind, detail) {
   const list = txHistory().filter(t => t.id !== id);
-  list.unshift({id, kind, detail: detail || '', time: Date.now(), height: null});
+  list.unshift({id, kind, detail: detail || '', time: Date.now(), height: null,
+    address: kp ? kp.address : ''});
   localStorage.setItem('mk_tx_history', JSON.stringify(list.slice(0, 50)));
   renderTxHistory();
 }
 function renderTxHistory() {
   const el = $('txList'); if (!el) return;
-  const list = txHistory();
-  el.innerHTML = list.length ? list.map(t =>
+  const all = txHistory();
+  // 只显示当前钱包的记录；旧版无 address 字段的记录无法归属，不算到任何钱包头上
+  const list = kp ? all.filter(t => t.address === kp.address) : [];
+  const legacy = all.filter(t => !t.address).length;
+  const badge = $('txCount');
+  if (badge) badge.textContent = list.length + ' 条';
+  if (!kp) {
+    el.innerHTML = '<div class="empty-note">还没有当前钱包。创建或导入钱包后，这里只显示该钱包的交易记录。</div>';
+    return;
+  }
+  el.innerHTML = (list.length ? list.map(t =>
     '<div class="list-item"><div class="grow"><div class="name">' + MKUI.esc(t.kind) +
     (t.detail ? ' · ' + MKUI.esc(t.detail) : '') + '</div>' +
     '<div class="sub mono">' + MKUI.esc(MKUI.shortAddr(t.id, 10, 8)) + ' · ' +
     new Date(t.time).toLocaleString() + ' · ' +
     (t.height ? '已上链 高度 ' + t.height : '待确认') + '</div></div>' +
     '<button type="button" class="mini-btn" data-tx-copy="' + MKUI.esc(t.id) + '">复制ID</button></div>').join('')
-    : '<div class="hint">本机还没有发出过交易。</div>';
+    : '<div class="empty-note">当前钱包还没有发出过交易。</div>') +
+    (legacy ? '<div class="hint">另有 ' + legacy + ' 条旧版记录未标注钱包地址，为避免串账不在这里显示。</div>' : '');
   el.querySelectorAll('[data-tx-copy]').forEach(btn => btn.addEventListener('click', async () => {
     await navigator.clipboard.writeText(btn.dataset.txCopy); showOk('交易 ID 已复制。');
   }));
@@ -1112,7 +1223,7 @@ function renderTxHistory() {
 $('txRefreshBtn').addEventListener('click', async () => {
   const list = txHistory();
   for (const t of list) {
-    if (t.height) continue;
+    if (t.height || !kp || t.address !== kp.address) continue;
     try { const st = await api('/tx?id=' + t.id); if (st.status === 'confirmed') t.height = st.height; } catch (_) {}
   }
   localStorage.setItem('mk_tx_history', JSON.stringify(list));
@@ -1133,6 +1244,7 @@ $('qDelegate').addEventListener('click', () =>
     try { setWallet(await MKCrypto.importPrivkey(saved)); }
     catch (_) { localStorage.removeItem('mk_wallet_privkey'); }
   }
+  renderTxHistory();
 })();
 </script>
 
@@ -1141,7 +1253,34 @@ $('qDelegate').addEventListener('click', () =>
 let delValidators = [];   // 源下拉：可委托的 + 当前钱包有委托/解绑中的全部验证者
 let myDelegations = {};   // validator -> /account delegations 条目
 let myUnbonding = {};     // validator -> [{amount_mk, end_height}]
-let delAllMode = false;   // 点了「全部」：提交时按链上实时全额（防自动复投增长留尘埃）
+let delAllMode = false;
+let valExpanded = false;      // 验证者展示列表：默认只预览活跃前 3，展开显示全部活跃
+let activeValidators = [];
+function renderValList() {
+  const el = document.getElementById('valList'); if (!el) return;
+  const shown = valExpanded ? activeValidators : activeValidators.slice(0, 3);
+  const badge = document.getElementById('valCount');
+  if (badge) badge.textContent = activeValidators.length + ' 名活跃';
+  const btn = document.getElementById('valToggleBtn');
+  if (btn) {
+    btn.style.display = activeValidators.length > 3 ? '' : 'none';
+    btn.textContent = valExpanded ? '收起 ⌃' : '展开全部 ⌄';
+    btn.setAttribute('aria-expanded', valExpanded ? 'true' : 'false');
+  }
+  el.innerHTML = shown.length ? shown.map(v =>
+    '<div class="val-item">' + MKUI.avatarSVG(v.address, 40) +
+    '<div class="grow"><div class="name">' + MKUI.esc(v.name || '未命名验证者') +
+    ' <span class="badge active">活跃</span></div>' +
+    '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:8, tail:6}) + '</div>' +
+    '<div class="sub">总权重 ' + MKUI.esc(v.total_weight_mk) + ' MK · 自质押 ' + MKUI.esc(v.stake_mk) +
+    ' · 委托 ' + MKUI.esc(v.delegated_total_mk) + ' MK（' + v.delegator_count + ' 人）· 佣金 ' +
+    (v.commission_bps / 100) + '%</div></div></div>').join('')
+    : '<div class="empty-note">暂无活跃验证者。</div>';
+}
+document.getElementById('valToggleBtn').addEventListener('click', () => {
+  valExpanded = !valExpanded;
+  renderValList();
+});   // 点了「全部」：提交时按链上实时全额（防自动复投增长留尘埃）
 const DEL_ST_TXT = {active:'活跃', candidate:'候选', staking:'未达门槛', unbonding:'已退出·解绑中', jailed:'监禁中', tombstoned:'已除名·解绑中'};
 function delStatusLabel(v) {
   return DEL_ST_TXT[v.tombstoned ? 'tombstoned' : v.status] || v.status;
@@ -1203,16 +1342,10 @@ async function refreshValidators() {
       if (cur2 && active.some(v => v.address === cur2)) sel2.value = cur2;
       else if (active.length && active[0].address !== sel.value) sel2.value = active[0].address;
     }
-    document.getElementById('valList').innerHTML = all.length ? all.map(v =>
-      '<div class="val-item">' + MKUI.avatarSVG(v.address, 40) +
-      '<div class="grow"><div class="name">' + MKUI.esc(v.name || '未命名验证者') +
-      ' <span class="badge ' + MKUI.esc(v.tombstoned ? 'unbonding' : v.status) + '">' +
-      delStatusLabel(v) + '</span></div>' +
-      '<div class="sub">' + MKUI.addrChip(v.address, {size:22, head:8, tail:6}) + '</div>' +
-      '<div class="sub">总权重 ' + MKUI.esc(v.total_weight_mk) + ' MK · 自质押 ' + MKUI.esc(v.stake_mk) +
-      ' · 委托 ' + MKUI.esc(v.delegated_total_mk) + ' MK（' + v.delegator_count + ' 人）· 佣金 ' +
-      (v.commission_bps / 100) + '%</div></div></div>').join('')
-      : '<div class="hint">暂无可委托的验证者。</div>';
+    // 展示列表只含活跃验证者（按总权重排序）；委托下拉逻辑不受影响
+    activeValidators = active.slice().sort((a, b) =>
+      Number(b.total_weight_mk) - Number(a.total_weight_mk));
+    renderValList();
     updateEstimate(status);
     updateMyDelInfo(status);
   } catch (e) { /* 未连接时静默 */ }
