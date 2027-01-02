@@ -165,7 +165,7 @@
   <section class="card">
     <h2>节点 API 地址</h2>
     <div class="row">
-      <input id="api" inputmode="url" placeholder="https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev">
+      <input id="api" inputmode="url" placeholder="https://api.mapk.love">
       <button id="saveApi">连接</button>
     </div>
     <div class="hint">默认连主网公开节点，每 2 秒自动刷新。节点短暂离线（约每 40 分钟重启一次）时页面会保留上次数据并自动重连。</div>
@@ -360,9 +360,9 @@ const MKUI = (() => {
 const $ = (id) => document.getElementById(id);
 const short = (s, n=10) => !s ? '-' : (s.length > n*2+1 ? s.slice(0,n)+'…'+s.slice(-6) : s);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let apiBase = localStorage.getItem('mk_api_base') || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
+let apiBase = localStorage.getItem('mk_api_base') || 'https://api.mapk.love';
 if (/127\.0\.0\.1|localhost/.test(apiBase) && !/127\.0\.0\.1|localhost/.test(location.hostname))
-  apiBase = 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
+  apiBase = 'https://api.mapk.love';
 $('api').value = apiBase;
 
 async function api(path) {
@@ -466,7 +466,7 @@ async function showBlock(height) {
 
 $('closeDetail').addEventListener('click', () => $('detail').style.display = 'none');
 $('saveApi').addEventListener('click', () => {
-  apiBase = $('api').value.trim() || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
+  apiBase = $('api').value.trim() || 'https://api.mapk.love';
   localStorage.setItem('mk_api_base', apiBase);
   refresh();
 });
