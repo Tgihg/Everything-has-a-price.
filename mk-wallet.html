@@ -169,7 +169,7 @@
   <section class="card">
     <h2>节点 API 地址</h2>
     <div class="row">
-      <input id="api" inputmode="url" placeholder="https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev">
+      <input id="api" inputmode="url" placeholder="https://api.mapk.love">
       <button id="saveApi">连接</button>
     </div>
     <div class="hint" id="netStatus">网络状态：检测中…</div>
@@ -781,9 +781,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MKCrypto;
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-let apiBase = localStorage.getItem('mk_api_base') || 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev';
+let apiBase = localStorage.getItem('mk_api_base') || 'https://api.mapk.love';
 if (/127\.0\.0\.1|localhost/.test(apiBase) && !/127\.0\.0\.1|localhost/.test(location.hostname))
-  apiBase = 'https://studious-space-fiesta-v6qq5v4g9rj6369p-27656.app.github.dev'; // 远程打开时旧的本机地址自动切到主网公开节点
+  apiBase = 'https://api.mapk.love'; // 远程打开时旧的本机地址自动切到主网公开节点
 $('api').value = apiBase;
 pollChain();
 let kp = null; // 当前钱包 {address, pubkeyHex, privkeyHex, ...}
